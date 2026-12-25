@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>AoE2 Games</title>
+<style>
+  body { margin:0; background:#14161a; color:#e6e8eb; font:14px/1.5 -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid #2e333c; } h1 { font-size:18px; margin:0; }
+  main { padding:16px 20px; } table { border-collapse:collapse; width:100%; }
+  th { text-align:left; color:#9aa3ae; font-weight:600; font-size:12px; padding:6px 10px; border-bottom:1px solid #2e333c; }
+  td { padding:8px 10px; border-bottom:1px solid #23272e; vertical-align:top; }
+  tr.game { cursor:pointer; } tr.game:hover { background:#1d2026; }
+  a { color:#7cb1ff; text-decoration:none; } .dim { color:#9aa3ae; font-size:12px; } .n { text-align:right; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } .out { text-decoration:line-through; color:#9aa3ae; }
+  select { background:#2a2f38; color:#e6e8eb; border:1px solid #2e333c; border-radius:6px; padding:4px 10px; font:inherit; }
+</style></head><body>
+<header><label class="dim" style="float:right"><span data-i18n="language"></span> <select id="lang"></select></label><h1 data-i18n="index_title"></h1></header>
+<main><table id="games"></table><p class="dim" id="foot"></p></main>
+<script>
+/*L10N*/
+const GAMES = /*DATA*/[];
+// Each game carries the names of its map and civilizations per language; the rest are keys of the language file
+function render() {
+  document.title = T('index_title');
+  const head = `<tr><th>${T('i_started')}</th><th>${T('i_map')}</th><th class="n">${T('i_time')}</th><th>${T('i_result')}</th><th>${esc(T('i_players'))}</th></tr>`;
+  document.getElementById('games').innerHTML = head + GAMES.map(g => {
+    const nm = k => (g.names[LANG] || {})[k] ?? (g.names.en || {})[k] ?? k, page = esc(g.page) + '#lang=' + LANG;
+    const players = g.players.map(p => `<span class="dot" style="background:${esc(p.color)}"></span><span class="${p.alive ? '' : 'out'}">${esc(p.name)}</span> <span class="dim">(${esc(nm(p.civ))})</span> ${p.kills} / ${p.lost} · ${p.razings} / ${p.razed}`).join('<br>');
+    const sec = Math.floor(g.duration / 1000);
+    return `<tr class="game" onclick="location.href='${page}'"><td><a href="${page}">${esc(g.started)}</a></td><td>${esc(nm(g.map))}</td><td class="n">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</td><td>${esc(T('result_' + g.result))}</td><td>${players}</td></tr>`;
+  }).join('');
+  document.getElementById('foot').textContent = T('i_foot', { n: GAMES.length });
+}
+langMenu(document.getElementById('lang'), render);
+</script>
+</body></html>
