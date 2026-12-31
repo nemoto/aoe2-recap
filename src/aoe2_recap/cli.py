@@ -1,11 +1,13 @@
 """Commands: install the recording script, collect the logs, build and open the reports."""
 
 import argparse
+import contextlib
 import json
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import time
 import unicodedata
 import webbrowser
@@ -107,13 +109,28 @@ def uninstall():
 
 
 def is_our_log(path):
-    """Whether a file is a log written by this tool's script (starts with a header word; version and player count look plausible)."""
+    """Whether a file is a log written by this tool's script (starts with a header word; version and player count look plausible).
+
+    A file the script went on writing after its start was collected has no header at the top (ADR-0006).
+    It counts as ours when it starts with a tick or a NEW record, complete records lead from there to a header
+    whose map size is plausible too, and the header is followed by the tick with count 0 that the script writes with it.
+    """
     with open(path, 'rb') as f:
         head = f.read(12)
     if len(head) < 12:
         return False
     kind, version, players = struct.unpack('<3i', head)
-    return kind == 0 and 1 <= version <= 100 and 1 <= players <= 8
+    if kind != 0:
+        if kind != logfile.TICK and (kind & 15) != logfile.NEW:
+            return False
+        ints = logfile.read_ints(path)
+        at = logfile.first_header(ints)
+        if at is None or len(ints) < at + 8:
+            return False
+        version, players, width, height, tick, started, count = ints[at + 1:at + 8]
+        return (1 <= version <= 100 and 1 <= players <= 8 and 1 <= width <= 1024 and 1 <= height <= 1024
+                and tick == logfile.TICK and started >= 0 and count == 0)
+    return 1 <= version <= 100 and 1 <= players <= 8
 
 
 def record_map(path):
@@ -157,7 +174,10 @@ def collect():
     done = []
     for src in sources:
         stem = _nfc(src.stem)
-        games = logfile.split_games(logfile.read_ints(src))
+        ints = logfile.read_ints(src)
+        if logfile.first_header(ints):
+            print(f'{src.name} starts in the middle of a game. That part is not collected; it is kept in logs/raw/')
+        games = logfile.split_games(ints)
         have = [logfile.read_ints(f) for f in logs.glob(f'*_{stem}.xsdat')]
         games = [g for g in games if g not in have]  # skip games already collected
         end = src.stat().st_mtime
@@ -264,6 +284,84 @@ def build_index():
     return index
 
 
+CHECK_SECONDS = 5  # how long the logs are watched; the script writes every 3 seconds of game time
+MAC = sys.platform == 'darwin'  # the only system where the running check (_game_running) is verified
+
+
+def _watched_state():
+    """Size and last write of our logs and of the replay files in the game folder. None when there is no log of ours.
+
+    A file that cannot be read is left out, so one that stays unreadable is no change and one that vanishes is.
+    """
+    state, logs = {}, 0
+    for f in sorted((user_dir() / 'profile').glob('*.xsdat')):
+        try:
+            if is_our_log(f):
+                st = f.stat()
+                state[f.name] = (st.st_size, st.st_mtime_ns)
+                logs += 1
+        except OSError:
+            pass
+    for f in sorted((user_dir() / 'savegame').glob('*.aoe2record')):
+        try:
+            st = f.stat()
+            state[f.name] = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            pass
+    return state if logs else None
+
+
+def game_in_progress():
+    """Whether a game is being played now: a log or a replay file in the game folder changes while watched for CHECK_SECONDS.
+
+    On macOS the first line printed says whether the app is running, and the watching is skipped, with False,
+    when it is not. On other systems the running check is not verified, so it is neither printed nor relied on.
+    The watching is also skipped, with False, when there is no log to collect.
+    A file that vanishes while watched counts as a change.
+    A paused game, or one stopped because the game window is in the background, writes nothing,
+    so it is not seen as in progress.
+    """
+    if MAC:
+        if not _game_running():
+            print('Age of Empires II is not running')
+            return False
+        print('Age of Empires II is running')
+    before = _watched_state()
+    if before is None:
+        return False
+    print('Checking whether a game is in progress', end='', flush=True)
+    for _ in range(CHECK_SECONDS):
+        time.sleep(1)
+        print('.', end='', flush=True)
+        if _watched_state() != before:
+            print()
+            return True
+    print()
+    return False
+
+
+def collect_and_build():
+    """Collect the logs piled up in the game folder and build the report of each collected game that has none (ADR-0006).
+
+    Nothing is collected while a game is in progress.
+    A report that cannot be built is said in one line and the others are still built; it is tried again next time.
+    Returns True when the collecting was done, False when it was skipped because a game is in progress.
+    """
+    if game_in_progress():
+        print('Not collecting: a game is in progress. Run again after the game ends')
+        return False
+    check_mod()
+    collect()
+    for f in paired_logs():
+        if (OUT / f'{f.stem}.html').exists() and (OUT / f'{f.stem}.json').exists():
+            continue
+        try:
+            build(f)
+        except Exception as e:  # one bad log or replay file must not keep the other games from the list
+            print(f'Could not build the report of {f.name}: {type(e).__name__}: {e}')
+    return True
+
+
 def paired_logs():
     """The logs in logs/ that have their replay file. Oldest first."""
     return sorted(f for f in LOGS.glob('2*.xsdat') if f.with_suffix('.aoe2record').exists())
@@ -278,7 +376,7 @@ def main():
     sub.add_parser('collect', help='collect the logs from the game folder, one per game, and build the reports and the list')
     p = sub.add_parser('dump', help='print an outline of a log')
     p.add_argument('file')
-    p = sub.add_parser('view', help='open the list of games in the browser')
+    p = sub.add_parser('view', help='collect the logs, build the reports, then open the list of games in the browser')
     p.add_argument('--no-open', action='store_true')
     sub.add_parser('rebuild', help='build the reports of all collected games and the list again')
     a = ap.parse_args()
@@ -291,12 +389,12 @@ def main():
                             ('game user folder', user_dir())):
             print(f'{label}: {path}')
     elif a.cmd == 'collect':
-        check_mod()
-        for f in collect():
-            build(f)
-        print(f'List: {build_index()} (open it with: aoe2-recap view)')
+        if collect_and_build():
+            print(f'List: {build_index()} (open it with: aoe2-recap view)')
     elif a.cmd == 'view':
-        index = build_index()
+        with contextlib.redirect_stdout(sys.stderr):
+            collect_and_build()
+            index = build_index()
         print(index)
         if not a.no_open:
             webbrowser.open(index.as_uri())

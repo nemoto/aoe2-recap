@@ -91,14 +91,15 @@ sequenceDiagram
     cli->>Game: write mods/local/A2LOG Recorder/
 ```
 
-Record, collect, view:
+Record, then collect and view with one command:
 
 ```mermaid
 sequenceDiagram
     actor Player
     Player->>Game: play with Data Mod = A2LOG Recorder
     Game->>Game: a2log.xs appends to profile/<map>.xsdat every 3 seconds
-    Player->>cli: aoe2-recap collect
+    Player->>cli: aoe2-recap view
+    cli->>cli: watch the logs for 5 seconds, stop here if a game is in progress
     cli->>logfile: split the .xsdat into games
     cli->>cli: pair each game with its replay file (same map, start time)
     cli->>cli: copy both to logs/, move the original to logs/raw/
@@ -106,9 +107,10 @@ sequenceDiagram
     analyze->>reader: map, players, resignations from the replay file
     analyze->>names: names for every language file
     cli->>cli: write reports/<game>.html, <game>.json, index.html
-    Player->>cli: aoe2-recap view
     cli->>Player: open reports/index.html in the browser
 ```
+
+`aoe2-recap collect` runs the same steps without opening the browser. While a game is in progress neither command collects: `collect` ends there, and `view` goes straight to writing `index.html` and opening it (ADR-0006). A game is in progress when the size or last write time of the tool's logs or of the replay files in the game's folder changes during a 5-second watch. The watch is done when there is a log; on macOS, also only when the app is running.
 
 ### Data
 
@@ -124,7 +126,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | Recorder script | Track objects by number, write changes, detect the start of a new game in the same app session | `src/aoe2_recap/a2log.xs` |
 | Mod builder | Build `Effects.xs` for the mod and check the game's file is what is expected | `src/aoe2_recap/cli.py` (`build_effects`, `install`, `uninstall`) |
-| Collector | Split, pair, copy, move away | `src/aoe2_recap/cli.py` (`collect`, `record_map`, `record_stamp`) |
+| Collector | Split, pair, copy, move away | `src/aoe2_recap/cli.py` (`game_in_progress`, `collect_and_build`, `collect`, `record_map`, `record_stamp`) |
 | Log format | Record kinds and their lengths | `src/aoe2_recap/logfile.py` |
 | Replay reader | Patched header parser, body reader | `src/aoe2_recap/reader.py` |
 | Analysis | Building state, kill attribution, battle clustering, summary | `src/aoe2_recap/analyze.py` |

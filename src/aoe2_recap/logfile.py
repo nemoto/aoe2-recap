@@ -52,6 +52,20 @@ def split_games(ints):
     return games
 
 
+def first_header(ints):
+    """The index of the first HEADER reached by reading records from the start. None when there is none."""
+    i = 0
+    while i < len(ints):
+        kind = ints[i] & 15
+        n = ARGS.get(kind)
+        if n is None or i + 1 + n > len(ints):
+            return None
+        if kind == HEADER and ints[i] >> 4 == 0:
+            return i
+        i += 1 + n
+    return None
+
+
 def write_ints(path, ints):
     with open(path, 'wb') as f:
         f.write(struct.pack(f'<{len(ints)}i', *ints))

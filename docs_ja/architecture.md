@@ -91,14 +91,15 @@ sequenceDiagram
     cli->>Game: write mods/local/A2LOG Recorder/
 ```
 
-記録、取り込み、閲覧:
+記録の後、1つのコマンドで取り込みと閲覧を行う:
 
 ```mermaid
 sequenceDiagram
     actor Player
     Player->>Game: play with Data Mod = A2LOG Recorder
     Game->>Game: a2log.xs appends to profile/<map>.xsdat every 3 seconds
-    Player->>cli: aoe2-recap collect
+    Player->>cli: aoe2-recap view
+    cli->>cli: watch the logs for 5 seconds, stop here if a game is in progress
     cli->>logfile: split the .xsdat into games
     cli->>cli: pair each game with its replay file (same map, start time)
     cli->>cli: copy both to logs/, move the original to logs/raw/
@@ -106,9 +107,10 @@ sequenceDiagram
     analyze->>reader: map, players, resignations from the replay file
     analyze->>names: names for every language file
     cli->>cli: write reports/<game>.html, <game>.json, index.html
-    Player->>cli: aoe2-recap view
     cli->>Player: open reports/index.html in the browser
 ```
+
+`aoe2-recap collect`は、同じ手順をブラウザを開かずに行う。対戦が進行中の間は、どちらのコマンドも取り込まない。`collect`はそこで終わり、`view`は`index.html`の書き出しと表示だけを行う(ADR-0006)。ゲームのフォルダにあるこのツールのログかリプレイファイルの大きさか更新時刻が、5秒間見ている間に変化したら、対戦が進行中とする。見るのは、ログがある時である。macOSでは、さらにアプリが起動中の時だけ見る。
 
 ### データ
 
@@ -124,7 +126,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | 記録スクリプト | オブジェクトを番号で追跡し、変化を書き込み、同じアプリの起動中に新しい対戦が始まったことを検出する | `src/aoe2_recap/a2log.xs` |
 | MODの生成 | MOD用の`Effects.xs`を組み立て、ゲームのファイルが想定どおりかを確認する | `src/aoe2_recap/cli.py`(`build_effects`、`install`、`uninstall`) |
-| 取り込み | 分割、対応づけ、コピー、退避 | `src/aoe2_recap/cli.py`(`collect`、`record_map`、`record_stamp`) |
+| 取り込み | 分割、対応づけ、コピー、退避 | `src/aoe2_recap/cli.py`(`game_in_progress`、`collect_and_build`、`collect`、`record_map`、`record_stamp`) |
 | ログの形式 | レコードの種類とその長さ | `src/aoe2_recap/logfile.py` |
 | リプレイの読み取り | パッチを当てたヘッダーのパーサー、本体の読み取り | `src/aoe2_recap/reader.py` |
 | 分析 | 建物の状態、撃破の帰属、戦闘のクラスタリング、サマリー | `src/aoe2_recap/analyze.py` |
