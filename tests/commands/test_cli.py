@@ -27,6 +27,7 @@ def user(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, 'OUT', data / 'reports')
     monkeypatch.setattr(cli, 'record_map', lambda path: 'Highland')
     monkeypatch.setattr(cli, '_game_running', lambda: False)
+    monkeypatch.setattr(cli.time, 'sleep', lambda seconds: None)
     return folder
 
 
@@ -292,7 +293,8 @@ def test_uninstall_refuses_while_the_game_is_running(user, monkeypatch):
 
 # ---- QA02: view collects first ----
 
-NOTICE = 'Not collecting: the game is running. Run again after the game ends'
+NOTICE = 'Not collecting: a game is in progress. Run again after the game ends'
+CHECKING = 'Checking whether a game is in progress'
 
 
 @pytest.fixture
@@ -316,6 +318,28 @@ def _run(monkeypatch, *args):
 def _one_game(user):
     _replay(user, FIRST)
     logfile.write_ints(user / 'profile/Highland.xsdat', GAME_ONE)
+
+
+def _playing(user, monkeypatch):
+    """The game is running and its script appends to the log every time the watcher waits. Returns the waits."""
+    waits = []
+
+    def wait(seconds):
+        waits.append(seconds)
+        with open(user / 'profile/Highland.xsdat', 'ab') as log:
+            log.write(b'\0\0\0\0')
+
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    monkeypatch.setattr(cli.time, 'sleep', wait)
+    return waits
+
+
+def _idle(monkeypatch):
+    """The game is running but nothing is written. Returns the waits."""
+    waits = []
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    monkeypatch.setattr(cli.time, 'sleep', waits.append)
+    return waits
 
 
 def test_view_runs_its_steps_in_order(user, monkeypatch):
@@ -427,7 +451,7 @@ def test_collect_and_view_call_the_same_collecting_function(user, monkeypatch, m
 def test_collect_does_nothing_while_the_game_is_running(user, monkeypatch, capsys, built):
     """QA02 AC-3-1: the notice on standard output; no file moved, no report, no list."""
     _one_game(user)
-    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    _playing(user, monkeypatch)
     mod_checked = []
     monkeypatch.setattr(cli, 'check_mod', lambda: mod_checked.append(True))
 
@@ -447,7 +471,7 @@ def test_view_while_the_game_is_running_rebuilds_the_list_and_opens_it(user, mon
     """QA02 AC-3-2: the notice on standard error; the log stays; the list is rebuilt and opened."""
     opened = mocker.patch.object(cli.webbrowser, 'open')
     _one_game(user)
-    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    _playing(user, monkeypatch)
 
     _run(monkeypatch, 'view')
 
@@ -464,7 +488,8 @@ def test_view_while_the_game_is_running_rebuilds_the_list_and_opens_it(user, mon
 def test_view_no_open_while_the_game_is_running_prints_only_the_path(user, monkeypatch, mocker, capsys, built):
     """QA02 AC-3-2: with --no-open standard output is the path and the browser is not opened."""
     opened = mocker.patch.object(cli.webbrowser, 'open')
-    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    _one_game(user)
+    _playing(user, monkeypatch)
 
     _run(monkeypatch, 'view', '--no-open')
 
@@ -472,3 +497,104 @@ def test_view_no_open_while_the_game_is_running_prints_only_the_path(user, monke
     assert got.out == f'{cli.OUT / "index.html"}\n'
     assert NOTICE in got.err
     opened.assert_not_called()
+
+
+def test_the_watching_stops_at_the_first_change(user, monkeypatch, capsys, built):
+    """QA02 AC-3-3: a log that changes while it is watched means a game is in progress; the watching ends there."""
+    _one_game(user)
+    waits = _playing(user, monkeypatch)
+
+    assert cli.game_in_progress() is True
+
+    assert waits == [1]
+    assert capsys.readouterr().out == f'{CHECKING}.\n'
+
+
+def test_collect_goes_on_when_no_log_changes_while_watched(user, monkeypatch, capsys, built):
+    """QA02 AC-3-3: the game is running but the logs stay as they are for the whole watch, so they are collected."""
+    _one_game(user)
+    waits = _idle(monkeypatch)
+
+    _run(monkeypatch, 'collect')
+
+    out = capsys.readouterr().out
+    assert waits == [1] * cli.CHECK_SECONDS
+    assert out.startswith(f'{CHECKING}{"." * cli.CHECK_SECONDS}\n')
+    assert f'Collected: {FIRST}_Highland.xsdat' in out
+    assert NOTICE not in out
+    assert built == [cli.LOGS / f'{FIRST}_Highland.xsdat']
+
+
+def test_view_prints_the_watching_on_stderr(user, monkeypatch, mocker, capsys, built):
+    """QA02 AC-3-3: in view the line of the watching is progress, so standard output stays the path."""
+    mocker.patch.object(cli.webbrowser, 'open')
+    _one_game(user)
+    _idle(monkeypatch)
+
+    _run(monkeypatch, 'view', '--no-open')
+
+    got = capsys.readouterr()
+    assert got.out == f'{cli.OUT / "index.html"}\n'
+    assert f'{CHECKING}{"." * cli.CHECK_SECONDS}\n' in got.err
+
+
+def test_no_watching_when_the_game_is_not_running(user, monkeypatch, capsys, built):
+    """QA02 AC-3-4: one line says the game is not running and the logs are collected at once."""
+    _one_game(user)
+    waits = []
+    monkeypatch.setattr(cli.time, 'sleep', waits.append)
+
+    _run(monkeypatch, 'collect')
+
+    out = capsys.readouterr().out
+    assert waits == []
+    assert out.startswith('The game is not running\n')
+    assert CHECKING not in out
+    assert f'Collected: {FIRST}_Highland.xsdat' in out
+
+
+def test_no_watching_when_there_is_no_log_to_collect(user, monkeypatch, capsys, built):
+    """QA02 AC-3-4: with the game running and no log in its folder, one line says there is nothing to watch."""
+    waits = _idle(monkeypatch)
+
+    _run(monkeypatch, 'collect')
+
+    out = capsys.readouterr().out
+    assert waits == []
+    assert CHECKING not in out
+    assert out.startswith('The game is running, but there is no log to check\nNo logs to collect\n')
+
+
+def test_a_replay_file_still_being_written_means_a_game_is_in_progress(user, monkeypatch, capsys, built):
+    """QA02 AC-3-3: the replay files are watched too, so a game whose replay is still growing is not collected."""
+    _one_game(user)
+    replay = next((user / 'savegame').glob('*.aoe2record'))
+
+    def wait(seconds):
+        with open(replay, 'ab') as out:
+            out.write(b'more')
+
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    monkeypatch.setattr(cli.time, 'sleep', wait)
+
+    _run(monkeypatch, 'collect')
+
+    assert NOTICE in capsys.readouterr().out
+    assert (user / 'profile/Highland.xsdat').is_file()
+    assert built == []
+
+
+def test_windows_watches_without_asking_whether_the_game_is_running(user, monkeypatch, capsys, built):
+    """QA02 AC-3-4: on Windows the running check is not relied on; logs in the game folder are always watched."""
+    _one_game(user)
+    waits = []
+    monkeypatch.setattr(cli, 'WINDOWS', True)
+    monkeypatch.setattr(cli, '_game_running', lambda: pytest.fail('the running check must not be used on Windows'))
+    monkeypatch.setattr(cli.time, 'sleep', waits.append)
+
+    _run(monkeypatch, 'collect')
+
+    out = capsys.readouterr().out
+    assert waits == [1] * cli.CHECK_SECONDS
+    assert out.startswith(f'{CHECKING}{"." * cli.CHECK_SECONDS}\n')
+    assert f'Collected: {FIRST}_Highland.xsdat' in out

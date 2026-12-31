@@ -266,14 +266,57 @@ def build_index():
     return index
 
 
+CHECK_SECONDS = 5  # how long the logs are watched; the script writes every 3 seconds of game time
+
+
+def _our_logs():
+    """Our logs in the game folder."""
+    return [f for f in (user_dir() / 'profile').glob('*.xsdat') if is_our_log(f)]
+
+
+def _watched_state():
+    """Size and last write of our logs and of the replay files in the game folder."""
+    state = {}
+    for f in [*_our_logs(), *(user_dir() / 'savegame').glob('*.aoe2record')]:
+        st = f.stat()
+        state[f.name] = (st.st_size, st.st_mtime_ns)
+    return state
+
+
+def game_in_progress():
+    """Whether a game is being played now: a log or a replay file in the game folder changes while watched for CHECK_SECONDS.
+
+    The watching is skipped, with False, when the game is not running or there is no log to collect.
+    On Windows the running check is not verified, so it is not relied on: logs are always watched.
+    A paused game writes nothing, so it is not seen as in progress.
+    """
+    if not WINDOWS and not _game_running():
+        print('The game is not running')
+        return False
+    if not _our_logs():
+        if not WINDOWS:
+            print('The game is running, but there is no log to check')
+        return False
+    before = _watched_state()
+    print('Checking whether a game is in progress', end='', flush=True)
+    for _ in range(CHECK_SECONDS):
+        time.sleep(1)
+        print('.', end='', flush=True)
+        if _watched_state() != before:
+            print()
+            return True
+    print()
+    return False
+
+
 def collect_and_build():
     """Collect the logs piled up in the game folder and build the report of each collected game (ADR-0006).
 
-    Nothing is collected while the game is running.
-    Returns True when the collecting was done, False when it was skipped because the game is running.
+    Nothing is collected while a game is in progress.
+    Returns True when the collecting was done, False when it was skipped because a game is in progress.
     """
-    if _game_running():
-        print('Not collecting: the game is running. Run again after the game ends')
+    if game_in_progress():
+        print('Not collecting: a game is in progress. Run again after the game ends')
         return False
     check_mod()
     for f in collect():
