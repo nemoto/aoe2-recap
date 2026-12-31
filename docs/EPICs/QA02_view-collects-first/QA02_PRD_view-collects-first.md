@@ -107,4 +107,4 @@ The same players as E01: single-player skirmish on the Steam version of the game
 
 ## Notes
 * A failure of collecting inside `view` has no new handling; it stops in the same way as `collect` does today (ADR-0006 DP-05). Where the game's folder cannot be found, `view` now ends with an error instead of opening a past list.
-* BR-9 in `docs/BRD.md` is changed to one command by appending a successor item. That is done outside this PRD.
+* BR-9 in `docs/BRD.md` sets 2 commands as the target. After this work item 1 command is enough; the BRD itself is not changed.

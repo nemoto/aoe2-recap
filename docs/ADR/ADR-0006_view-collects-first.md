@@ -99,4 +99,4 @@ This adds one rule to the ownership rules of ADR-0005: collecting is not done wh
 
 * **Positive:** The steps after a game become one command. The rule of not touching the game's folders while the game runs now covers collecting, not only `uninstall`.
 * **Accepted costs:** Where the game's folder cannot be found, `view` used to open a past list; after this change it ends with an error. The running check (`_game_running`) is unverified on Windows, and a wrong "running" result skips collecting. `view --no-open` and `collect` become almost the same. Whether moving the log during a game really splits the record has not been checked on a real machine.
-* **Affected parts:** `src/aoe2_recap/cli.py` (`main`, `collect`), `tests/commands/test_cli.py`, `README.md` and `README_ja.md`, `docs/architecture.md`, BR-9 in `docs/BRD.md` (a successor item is appended).
+* **Affected parts:** `src/aoe2_recap/cli.py` (`main`, `collect`), `tests/commands/test_cli.py`, `README.md` and `README_ja.md`, `docs/architecture.md`, BR-9 in `docs/BRD.md` (its target of 2 commands is now met with 1; the BRD itself is not changed).

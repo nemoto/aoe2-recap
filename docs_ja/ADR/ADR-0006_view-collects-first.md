@@ -99,4 +99,4 @@
 
 * **良い影響**:対戦後の手順が1コマンドになる。ゲームの実行中にゲームのフォルダへ触れないという決まりが、`uninstall`だけでなく取り込みにも及ぶ。
 * **受け入れた代償**:ゲームのフォルダが見つからない環境では、今は`view`で過去の一覧を開けるが、変更後は`view`もエラーで終わる。実行中の判定(`_game_running`)はWindowsで未検証であり、誤って実行中と判定されると取り込みが飛ばされる。`view --no-open`と`collect`はほぼ同じ処理になる。対戦中にログを移すと実際に記録が割れるかは、実機では確かめていない。
-* **影響を受ける部分**:`src/aoe2_recap/cli.py`(`main`、`collect`)、`tests/commands/test_cli.py`、`README.md`と`README_ja.md`、`docs/architecture.md`、`docs/BRD.md`のBR-9(後継の項目を追記する)。
+* **影響を受ける部分**:`src/aoe2_recap/cli.py`(`main`、`collect`)、`tests/commands/test_cli.py`、`README.md`と`README_ja.md`、`docs/architecture.md`、`docs/BRD.md`のBR-9(目標値のコマンド2つを1つで満たす。BRD自体は変更しない)。
