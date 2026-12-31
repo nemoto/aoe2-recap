@@ -39,8 +39,8 @@ QA02。`view` が一覧を開く前に新しいゲームを取り込んでレポ
 
 - `game_in_progress() -> bool`
     - 対戦がいま進行中かを判定する。定数: `CHECK_SECONDS = 5`。
-    - Windows 以外でアプリが起動していない(`_game_running()` が偽)とき: `The game is not running` を print し、見ずに `False` を返す。
-    - アプリが起動中(または Windows)で、`profile/` にこのツールのログが無い(`_our_logs()` が空)とき: `The game is running, but there is no log to check` を print し、見ずに `False` を返す。Windows ではこの場合は何も print しない。
+    - Windows以外では、最初にアプリが起動しているか(`_game_running()`)をprintする。起動していなければ`Age of Empires II is not running`をprintし、見ずに`False`を返す。起動していれば`Age of Empires II is running`をprintする。Windowsではこの行をprintせず、`_game_running()`も呼ばない。
+    - `profile/`にこのツールのログが無い(`_our_logs()`が空)とき: 見ずに`False`を返す。
     - それ以外は、ログ(`profile/` のこのツールの `*.xsdat`)とリプレイファイル(`savegame/*.aoe2record`)の大きさと更新時刻を取り、`Checking whether a game is in progress` を print したうえで、`CHECK_SECONDS` 回、`time.sleep(1)` を呼び、点を1つ print し、最初の状態と比べる。最初に変化があった時点で行を閉じて `True` を返す。変化が無ければ行を閉じて `False` を返す。
     - Windows: アプリの起動判定は未検証なので使わず、フォルダにログがあれば必ず見る。
     - 表示は標準出力(`view` では出力が標準エラーに向く)。例外: 新しく捕まえるものは無い。
@@ -79,7 +79,7 @@ QA02。`view` が一覧を開く前に新しいゲームを取り込んでレポ
 | AC-3-1 | ユニット | 進行中(`_playing`)に `collect` が旨を標準出力に出す。profile のログは動かず、`logs/` に何も増えず、レポートも `index.html` もできない。 |
 | AC-3-2 | ユニット | 進行中(`_playing`)に `view` が旨を標準エラーに出し、profile のログは動かず、一覧を作り直して `webbrowser.open` を呼ぶ。`--no-open` では標準出力がパス1行。 |
 | AC-3-3 | ユニット | 最初の待ちでログが伸びると、`game_in_progress()` は待ち1回、点1つで `True` を返す。変化が無い場合(`_idle`)は、1秒の待ちが `CHECK_SECONDS` 回、`Checking whether a game is in progress` の後に同じ数の点が出て、ログが取り込まれる。`view` ではその行が標準エラーに出て、標準出力はパスだけ。リプレイファイルが伸びた場合も取り込まれない。 |
-| AC-3-4 | ユニット | アプリが起動していない: 待たず、`The game is not running` の行が出て、ログが取り込まれる。アプリが起動中でログが無い: 待たず、`The game is running, but there is no log to check` の後に `No logs to collect` が出る。Windows(`WINDOWS` を `True` にし、`_game_running` は呼ばれたらテストが失敗するようにする): ログを `CHECK_SECONDS` 回の待ちで見る。 |
+| AC-3-4 | ユニット | アプリが起動していない: 待たず、`Age of Empires II is not running` の行が出て、ログが取り込まれる。アプリが起動中でログが無い: 待たず、`Age of Empires II is running` の後に `No logs to collect` が出る。Windows(`WINDOWS` を `True` にし、`_game_running` は呼ばれたらテストが失敗するようにする): ログを `CHECK_SECONDS` 回の待ちで見る。 |
 | AC-4-1 | 人が確認 | 4つの文書を読んで確かめる。テストは書かない。 |
 
 既存の `test_view_no_open_only_prints_the_path`(E01 AC-4-3)と `test_view_opens_the_list_in_the_browser` は、`_game_running` の固定だけで通る見込み。通らなければ、直す前に理由を確かめる。

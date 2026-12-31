@@ -39,8 +39,8 @@ No new module and no new dependency.
 
 - `game_in_progress() -> bool`
     - Decides whether a game is being played now. Constant: `CHECK_SECONDS = 5`.
-    - Not on Windows and the app is not running (`_game_running()` is false): prints `The game is not running` and returns `False` without watching.
-    - The app is running (or the OS is Windows) and there is no log of this tool in `profile/` (`_our_logs()` is empty): prints `The game is running, but there is no log to check` and returns `False` without watching. On Windows it prints nothing in this case.
+    - Not on Windows, it first prints whether the app is running (`_game_running()`): `Age of Empires II is not running`, and then returns `False` without watching, or `Age of Empires II is running`. On Windows this line is not printed and `_game_running()` is not called.
+    - There is no log of this tool in `profile/` (`_our_logs()` is empty): returns `False` without watching.
     - Otherwise takes the size and last write time of the logs (`profile/*.xsdat` of this tool) and of the replay files (`savegame/*.aoe2record`), prints `Checking whether a game is in progress`, then `CHECK_SECONDS` times calls `time.sleep(1)`, prints one `.` and compares with the first state. At the first change it ends the line and returns `True`. If nothing changed, it ends the line and returns `False`.
     - Windows: the check of whether the app is running is unverified, so it is not used; logs in the folder are always watched.
     - Prints to standard output (in `view` the output goes to standard error). Exceptions: none caught.
@@ -79,7 +79,7 @@ All tests fix `_game_running` with `monkeypatch` so that the result does not dep
 | AC-3-1 | unit | In progress (`_playing`): `collect` prints the notice to standard output; the profile log stays, `logs/` gains nothing, no report and no `index.html`. |
 | AC-3-2 | unit | In progress (`_playing`): `view` prints the notice to standard error, leaves the profile log, rebuilds the list and calls `webbrowser.open`; with `--no-open` standard output is the path only. |
 | AC-3-3 | unit | A log that grows at the first wait: `game_in_progress()` returns `True` after one wait and one dot. No change (`_idle`): `CHECK_SECONDS` waits of 1 second and as many dots after `Checking whether a game is in progress`, then the log is collected; in `view` the line is on standard error and standard output is the path. A replay file that grows also stops the collecting. |
-| AC-3-4 | unit | App not running: no wait, the line `The game is not running`, the log is collected. App running and no log: no wait, the line `The game is running, but there is no log to check`, then `No logs to collect`. Windows (`WINDOWS` set to `True`, `_game_running` made to fail the test if called): the log is watched for `CHECK_SECONDS` waits. |
+| AC-3-4 | unit | App not running: no wait, the line `Age of Empires II is not running`, the log is collected. App running and no log: no wait, the line `Age of Empires II is running`, then `No logs to collect`. Windows (`WINDOWS` set to `True`, `_game_running` made to fail the test if called): the log is watched for `CHECK_SECONDS` waits. |
 | AC-4-1 | human | Read the four documents. No test. |
 
 The existing `test_view_no_open_only_prints_the_path` (E01 AC-4-3) and `test_view_opens_the_list_in_the_browser` are expected to pass with only the `_game_running` fix; if not, find the reason before changing them.

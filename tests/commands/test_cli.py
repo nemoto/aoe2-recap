@@ -295,6 +295,7 @@ def test_uninstall_refuses_while_the_game_is_running(user, monkeypatch):
 
 NOTICE = 'Not collecting: a game is in progress. Run again after the game ends'
 CHECKING = 'Checking whether a game is in progress'
+RUNNING = 'Age of Empires II is running'
 
 
 @pytest.fixture
@@ -507,7 +508,7 @@ def test_the_watching_stops_at_the_first_change(user, monkeypatch, capsys, built
     assert cli.game_in_progress() is True
 
     assert waits == [1]
-    assert capsys.readouterr().out == f'{CHECKING}.\n'
+    assert capsys.readouterr().out == f'{RUNNING}\n{CHECKING}.\n'
 
 
 def test_collect_goes_on_when_no_log_changes_while_watched(user, monkeypatch, capsys, built):
@@ -519,7 +520,7 @@ def test_collect_goes_on_when_no_log_changes_while_watched(user, monkeypatch, ca
 
     out = capsys.readouterr().out
     assert waits == [1] * cli.CHECK_SECONDS
-    assert out.startswith(f'{CHECKING}{"." * cli.CHECK_SECONDS}\n')
+    assert out.startswith(f'{RUNNING}\n{CHECKING}{"." * cli.CHECK_SECONDS}\n')
     assert f'Collected: {FIRST}_Highland.xsdat' in out
     assert NOTICE not in out
     assert built == [cli.LOGS / f'{FIRST}_Highland.xsdat']
@@ -535,7 +536,7 @@ def test_view_prints_the_watching_on_stderr(user, monkeypatch, mocker, capsys, b
 
     got = capsys.readouterr()
     assert got.out == f'{cli.OUT / "index.html"}\n'
-    assert f'{CHECKING}{"." * cli.CHECK_SECONDS}\n' in got.err
+    assert f'{RUNNING}\n{CHECKING}{"." * cli.CHECK_SECONDS}\n' in got.err
 
 
 def test_no_watching_when_the_game_is_not_running(user, monkeypatch, capsys, built):
@@ -548,7 +549,7 @@ def test_no_watching_when_the_game_is_not_running(user, monkeypatch, capsys, bui
 
     out = capsys.readouterr().out
     assert waits == []
-    assert out.startswith('The game is not running\n')
+    assert out.startswith('Age of Empires II is not running\n')
     assert CHECKING not in out
     assert f'Collected: {FIRST}_Highland.xsdat' in out
 
@@ -562,7 +563,7 @@ def test_no_watching_when_there_is_no_log_to_collect(user, monkeypatch, capsys, 
     out = capsys.readouterr().out
     assert waits == []
     assert CHECKING not in out
-    assert out.startswith('The game is running, but there is no log to check\nNo logs to collect\n')
+    assert out.startswith(f'{RUNNING}\nNo logs to collect\n')
 
 
 def test_a_replay_file_still_being_written_means_a_game_is_in_progress(user, monkeypatch, capsys, built):

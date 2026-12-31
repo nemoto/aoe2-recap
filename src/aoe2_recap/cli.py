@@ -286,16 +286,17 @@ def _watched_state():
 def game_in_progress():
     """Whether a game is being played now: a log or a replay file in the game folder changes while watched for CHECK_SECONDS.
 
-    The watching is skipped, with False, when the game is not running or there is no log to collect.
-    On Windows the running check is not verified, so it is not relied on: logs are always watched.
+    The first line printed says whether the app is running. The watching is skipped, with False,
+    when the app is not running or there is no log to collect.
+    On Windows the running check is not verified, so it is neither printed nor relied on: logs are always watched.
     A paused game writes nothing, so it is not seen as in progress.
     """
-    if not WINDOWS and not _game_running():
-        print('The game is not running')
-        return False
+    if not WINDOWS:
+        if not _game_running():
+            print('Age of Empires II is not running')
+            return False
+        print('Age of Empires II is running')
     if not _our_logs():
-        if not WINDOWS:
-            print('The game is running, but there is no log to check')
         return False
     before = _watched_state()
     print('Checking whether a game is in progress', end='', flush=True)
