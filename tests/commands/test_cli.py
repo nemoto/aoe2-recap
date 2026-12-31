@@ -26,6 +26,7 @@ def user(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, 'LOGS', data / 'logs')
     monkeypatch.setattr(cli, 'OUT', data / 'reports')
     monkeypatch.setattr(cli, 'record_map', lambda path: 'Highland')
+    monkeypatch.setattr(cli, '_game_running', lambda: False)
     return folder
 
 
@@ -287,3 +288,158 @@ def test_uninstall_refuses_while_the_game_is_running(user, monkeypatch):
 
     assert (user / 'mods/local/A2LOG Recorder').exists()
     assert status.read_text(encoding='utf-8') == before
+
+
+# ---- QA02: view collects first ----
+
+NOTICE = 'Not collecting: the game is running. Run again after the game ends'
+
+
+@pytest.fixture
+def built(monkeypatch):
+    """Replace build() with a recorder; the paths it was called with are collected in the list."""
+    calls = []
+    monkeypatch.setattr(cli, 'build', lambda log: calls.append(log))
+    return calls
+
+
+def _run(monkeypatch, *args):
+    monkeypatch.setattr(sys, 'argv', ['aoe2-recap', *args])
+    cli.main()
+
+
+def _one_game(user):
+    _replay(user, FIRST)
+    logfile.write_ints(user / 'profile/Highland.xsdat', GAME_ONE)
+
+
+def test_view_runs_its_steps_in_order(user, monkeypatch):
+    """QA02 AC-1-1: mod check, collecting, one build per collected log, the list, then the browser."""
+    calls = []
+    first, second = cli.LOGS / 'a.xsdat', cli.LOGS / 'b.xsdat'
+    index = cli.OUT / 'index.html'
+    monkeypatch.setattr(cli, 'check_mod', lambda: calls.append('check_mod'))
+    monkeypatch.setattr(cli, 'collect', lambda: calls.append('collect') or [first, second])
+    monkeypatch.setattr(cli, 'build', lambda log: calls.append(f'build {log.name}'))
+    monkeypatch.setattr(cli, 'build_index', lambda: calls.append('build_index') or index)
+    monkeypatch.setattr(cli.webbrowser, 'open', lambda url: calls.append(f'open {url}'))
+
+    _run(monkeypatch, 'view')
+
+    assert calls == ['check_mod', 'collect', 'build a.xsdat', 'build b.xsdat', 'build_index', f'open {index.as_uri()}']
+
+
+def test_view_no_open_still_collects_and_builds(user, monkeypatch, mocker, built):
+    """QA02 AC-1-2: --no-open skips only the browser."""
+    opened = mocker.patch.object(cli.webbrowser, 'open')
+    _one_game(user)
+
+    _run(monkeypatch, 'view', '--no-open')
+
+    assert (cli.LOGS / f'{FIRST}_Highland.xsdat').is_file()
+    assert (user / 'profile/Highland.xsdat').exists() is False
+    assert built == [cli.LOGS / f'{FIRST}_Highland.xsdat']
+    opened.assert_not_called()
+
+
+@pytest.mark.parametrize('option', ['--no-collect', '--skip-collect'])
+def test_view_has_no_option_that_skips_collecting(user, monkeypatch, option):
+    """QA02 AC-1-2: the parser refuses an option to skip collecting."""
+    with pytest.raises(SystemExit) as stopped:
+        _run(monkeypatch, 'view', option)
+
+    assert stopped.value.code == 2
+
+
+def test_view_prints_progress_to_stderr_and_only_the_path_to_stdout(user, monkeypatch, mocker, capsys, built):
+    """QA02 AC-1-3: standard output is one line, the path of the list."""
+    mocker.patch.object(cli.webbrowser, 'open')
+    _one_game(user)
+
+    _run(monkeypatch, 'view', '--no-open')
+
+    got = capsys.readouterr()
+    assert got.out == f'{cli.OUT / "index.html"}\n'
+    assert f'Collected: {FIRST}_Highland.xsdat' in got.err
+
+
+def test_view_reports_nothing_to_collect_on_stderr(user, monkeypatch, mocker, capsys, built):
+    """QA02 AC-1-3: the message of an empty collect is progress too."""
+    mocker.patch.object(cli.webbrowser, 'open')
+
+    _run(monkeypatch, 'view', '--no-open')
+
+    got = capsys.readouterr()
+    assert got.out == f'{cli.OUT / "index.html"}\n'
+    assert 'No logs to collect' in got.err
+
+
+def test_collect_command_collects_builds_and_prints_to_stdout(user, monkeypatch, capsys, built):
+    """QA02 AC-2-1: collect keeps its steps and its output on standard output."""
+    _one_game(user)
+
+    _run(monkeypatch, 'collect')
+
+    got = capsys.readouterr()
+    assert built == [cli.LOGS / f'{FIRST}_Highland.xsdat']
+    assert f'Collected: {FIRST}_Highland.xsdat' in got.out
+    assert f'List: {cli.OUT / "index.html"} (open it with: aoe2-recap view)' in got.out
+    assert (cli.OUT / 'index.html').is_file()
+    assert got.err == ''
+
+
+@pytest.mark.parametrize('args', [('collect',), ('view', '--no-open')])
+def test_collect_and_view_call_the_same_collecting_function(user, monkeypatch, mocker, args):
+    """QA02 AC-2-2: one function does the collecting for both commands."""
+    mocker.patch.object(cli.webbrowser, 'open')
+    calls = []
+    monkeypatch.setattr(cli, 'collect_and_build', lambda: calls.append(args[0]) or True)
+
+    _run(monkeypatch, *args)
+
+    assert calls == [args[0]]
+
+
+def test_collect_does_nothing_while_the_game_is_running(user, monkeypatch, capsys, built):
+    """QA02 AC-3-1: the notice on standard output; no file moved, no report, no list."""
+    _one_game(user)
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+
+    _run(monkeypatch, 'collect')
+
+    assert NOTICE in capsys.readouterr().out
+    assert (user / 'profile/Highland.xsdat').is_file()
+    assert not cli.LOGS.exists() or list(cli.LOGS.iterdir()) == []
+    assert built == []
+    assert not (cli.OUT / 'index.html').exists()
+
+
+def test_view_while_the_game_is_running_rebuilds_the_list_and_opens_it(user, monkeypatch, mocker, capsys, built):
+    """QA02 AC-3-2: the notice on standard error; the log stays; the list is rebuilt and opened."""
+    opened = mocker.patch.object(cli.webbrowser, 'open')
+    _one_game(user)
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+
+    _run(monkeypatch, 'view')
+
+    got = capsys.readouterr()
+    assert NOTICE in got.err
+    assert NOTICE not in got.out
+    assert (user / 'profile/Highland.xsdat').is_file()
+    assert not cli.LOGS.exists() or list(cli.LOGS.iterdir()) == []
+    assert built == []
+    assert (cli.OUT / 'index.html').is_file()
+    opened.assert_called_once_with((cli.OUT / 'index.html').as_uri())
+
+
+def test_view_no_open_while_the_game_is_running_prints_only_the_path(user, monkeypatch, mocker, capsys, built):
+    """QA02 AC-3-2: with --no-open standard output is the path and the browser is not opened."""
+    opened = mocker.patch.object(cli.webbrowser, 'open')
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+
+    _run(monkeypatch, 'view', '--no-open')
+
+    got = capsys.readouterr()
+    assert got.out == f'{cli.OUT / "index.html"}\n'
+    assert NOTICE in got.err
+    opened.assert_not_called()
