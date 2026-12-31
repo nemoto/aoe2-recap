@@ -76,7 +76,7 @@ The same players as E01: single-player skirmish on the Steam version of the game
 | :--- | :--- | :--- |
 | AC-2-1 | `collect` checks the mod, collects the logs, builds the reports of the games that have none (AC-1-4, AC-1-5) and rebuilds the list, and prints its progress to standard output. | machine |
 | AC-2-2 | `collect` and `view` call the same function for collecting. | machine |
-| AC-2-3 | A log without a header at the top is also treated as a log of this tool when complete records of this tool lead from the top to a plausible header. The games from the first header on are collected. The part before it is not collected: a line says so, and the original file is kept in `logs/raw/`. A file with no header, and a file of another script, stay out of scope. | machine |
+| AC-2-3 | A log without a header at the top is also treated as a log of this tool when it starts with a tick or a NEW record of this tool, complete records lead from there to a plausible header, and the header is followed by the tick the script writes with it. The games from the first header on are collected. The part before it is not collected: a line says so, and the original file is kept in `logs/raw/`. A file with no header, and a file of another script, stay out of scope. | machine |
 
 ### US-3: Nothing is collected while a game is in progress
 * **Overview:** A game is in progress when the size or last write time of the tool's logs (`profile/*.xsdat`) or of the replay files (`savegame/*.aoe2record`) in the game's folder changes while they are watched for 5 seconds. The recording script appends every 3 seconds of game time during a game. All the logs are watched together. Decision: ADR-0006 DP-01.

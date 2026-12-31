@@ -42,7 +42,7 @@ No new module and no new dependency.
 - `logfile.first_header(ints) -> int | None`
     - Reads the records of `ints` from the start and returns the index of the first header record (kind `HEADER`, number 0). Returns `None` when there is none, or when an unknown kind or a record cut short is met before one.
 - `is_our_log(path) -> bool`
-    - `True` when the file starts with a header (kind 0) with version 1 to 100 and 1 to 8 players. Also `True` when the top is not a header, `first_header()` finds a header after complete records, and that header has a plausible version, player count and map size (width and height 1 to 1024). `False` for a file shorter than 12 bytes, a file with no header, and any other file.
+    - `True` when the file starts with a header (kind 0) with version 1 to 100 and 1 to 8 players. Also `True` when the top is a tick or a NEW record, `first_header()` finds a header after complete records, that header has a plausible version, player count and map size (width and height 1 to 1024), and it is followed by a tick record with count 0 (the script writes the two together). `False` for a file shorter than 12 bytes, a file with no header, and any other file.
 - `_watched_state() -> dict | None`
     - The size and last write time (`st_size`, `st_mtime_ns`) by file name, for the logs of this tool in `profile/` and the replay files in `savegame/`. `None` when there is no log of this tool. A file that raises `OSError` when it is read is left out, so a file that stays unreadable is no change and a file that vanishes is one.
 - `game_in_progress() -> bool`

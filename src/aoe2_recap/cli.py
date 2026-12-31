@@ -112,7 +112,8 @@ def is_our_log(path):
     """Whether a file is a log written by this tool's script (starts with a header word; version and player count look plausible).
 
     A file the script went on writing after its start was collected has no header at the top (ADR-0006).
-    It counts as ours when complete records lead from the top to a header whose map size is plausible too.
+    It counts as ours when it starts with a tick or a NEW record, complete records lead from there to a header
+    whose map size is plausible too, and the header is followed by the tick with count 0 that the script writes with it.
     """
     with open(path, 'rb') as f:
         head = f.read(12)
@@ -120,12 +121,15 @@ def is_our_log(path):
         return False
     kind, version, players = struct.unpack('<3i', head)
     if kind != 0:
+        if kind != logfile.TICK and (kind & 15) != logfile.NEW:
+            return False
         ints = logfile.read_ints(path)
         at = logfile.first_header(ints)
-        if at is None:
+        if at is None or len(ints) < at + 8:
             return False
-        version, players, width, height = ints[at + 1:at + 5]
-        return 1 <= version <= 100 and 1 <= players <= 8 and 1 <= width <= 1024 and 1 <= height <= 1024
+        version, players, width, height, tick, started, count = ints[at + 1:at + 8]
+        return (1 <= version <= 100 and 1 <= players <= 8 and 1 <= width <= 1024 and 1 <= height <= 1024
+                and tick == logfile.TICK and started >= 0 and count == 0)
     return 1 <= version <= 100 and 1 <= players <= 8
 
 

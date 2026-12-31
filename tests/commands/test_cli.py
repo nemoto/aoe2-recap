@@ -670,10 +670,12 @@ def test_collect_leaves_a_log_that_is_only_the_rest_of_a_game(user, capsys):
     assert 'No logs to collect' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('ints', [[1, 5, 0, 7, 7, 7], [1, 5, 0, 0, 999, 2, 120, 120], [1, 5], [1, 40, 2, 0, 3, 2, 0, 0],
-                                  [1, 40, 2, 0, 3, 2, 120], [12, 0, 4, 2, 120, 120]])
+@pytest.mark.parametrize('ints', [[1, 5, 0, 7, 7, 7], [1, 5, 0, 0, 999, 2, 120, 120, 1, 0, 0], [1, 5], [1, 40, 2, 0, 3, 2, 0, 0, 1, 0, 0],
+                                  [1, 40, 2, 0, 3, 2, 120], [12, 0, 4, 2, 120, 120, 1, 0, 0], [5, 0, 1, 2, 3, 4],
+                                  [5, 0, 4, 2, 120, 120, 1, 0, 0], [1, 5, 0, 0, 4, 2, 120, 120], [1, 5, 0, 0, 4, 2, 120, 120, 2, 0, 0],
+                                  [1, 5, 0, 0, 4, 2, 120, 120, 1, 0, 9]])
 def test_is_our_log_refuses_other_files_without_a_header_at_the_top(tmp_path, ints):
-    """QA02 AC-2-3: complete records of ours must lead to a header with a plausible version, player count and map size."""
+    """QA02 AC-2-3: a tick or NEW record at the top, complete records up to a plausible header, and the tick the script writes with it."""
     path = tmp_path / 'x.xsdat'
     logfile.write_ints(path, ints)
 
