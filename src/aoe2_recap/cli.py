@@ -314,7 +314,8 @@ def game_in_progress():
     when it is not. On other systems the running check is not verified, so it is neither printed nor relied on.
     The watching is also skipped, with False, when there is no log to collect.
     A file that vanishes while watched counts as a change.
-    A paused game writes nothing, so it is not seen as in progress.
+    A paused game, or one stopped because the game window is in the background, writes nothing,
+    so it is not seen as in progress.
     """
     if MAC:
         if not _game_running():

@@ -72,7 +72,7 @@ No new module and no new dependency.
 - Compatibility: the output text and destination of `collect` are unchanged. `view --no-open` still prints only the path on standard output (E01 AC-4-3).
 - Safety: the game's folders are not written while a game is in progress (ADR-0005, ADR-0006).
 - Time: with a log in the folder and the app running (always, outside macOS), `view` and `collect` take 5 seconds unless a change ends the watching sooner. All the logs are watched together, so one change in any of them stops collecting.
-- Known gap: a paused game and the first seconds of a game (about 20 seconds) do not change the files. Collecting then moves the log, and the rest of that game goes to a new file without the header. That part does not become a report and stays in `logs/raw/`; later games on the same map are written to the same file and are collected (not checked on a real machine). The READMEs tell the player not to run the commands then.
+- Known gap: a paused game (also one that has stopped because the game window is in the background) and the first seconds of a game (about 20 seconds) do not change the files. Collecting then moves the log, and the rest of that game goes to a new file without the header. That part does not become a report and stays in `logs/raw/`; later games on the same map are written to the same file and are collected (not checked on a real machine). The READMEs tell the player not to run the commands then.
 
 ---
 
