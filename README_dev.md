@@ -10,7 +10,7 @@ How the tool works, how to run it from source, how to add a language, and what t
 
 1. **The recorder mod.** `aoe2-recap install` builds a local data mod, "A2LOG Recorder", from the game's own files: a copy of the game's `dat/` folder, and the game's `Effects.xs` with the recording script `a2log.xs` appended. The game loads `Effects.xs` of the selected data mod for every game, on any standard map.
 2. **Recording.** Every 3 seconds the script writes what changed since the last time: new units and buildings, positions, hit points, targets, removals, and player values. The output is a sequence of 32-bit integers in `profile/<map>.xsdat` in the game's user folder.
-3. **Collecting.** `aoe2-recap collect` splits that file into games, pairs each game with the replay file the game saved (`.aoe2record`), and copies both to the data folder. The replay file supplies what the script does not record: terrain, forests, resources, player names and civilizations.
+3. **Collecting.** `aoe2-recap view` (or `collect`) splits that file into games, pairs each game with the replay file the game saved (`.aoe2record`), and copies both to the data folder. The replay file supplies what the script does not record: terrain, forests, resources, player names and civilizations.
 4. **Analysis.** From one log and its replay file the tool computes building states, unit tracks, battles, events and per-minute series.
 5. **Pages.** The result is embedded as JSON into one HTML file per game. A second page lists all games. The pages have no server and load nothing from the network.
 

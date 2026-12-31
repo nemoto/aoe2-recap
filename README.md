@@ -62,23 +62,20 @@ The first command installs the `aoe2-recap` command. The second places the recor
 
 1. Start the game. In Single Player → Skirmish, set **Data Mod** to **A2LOG Recorder** and choose a map by name.
 2. Play. About 20 seconds into the game the chat shows `A2LOG: recording`.
-3. After the game, run:
-
-   ```
-   aoe2-recap collect
-   ```
-
-4. Look at the report:
+3. After the game, look at the report:
 
    ```
    aoe2-recap view
    ```
 
+   It first takes the new games out of the game folder and builds their reports, then opens the list of games in the browser.
+
 Things to know:
 
 - If the chat shows `A2LOG: NOT recording (map picked by Random)`, the map was picked with "Random" and this game is not recorded.
 - The Data Mod setting sometimes goes back to the default after the game is restarted. Check it before starting a game.
-- You can play several games and collect them all at once.
+- You can play several games and then run `view` once. It collects them all.
+- While the game is running, nothing is collected. `view` says so and opens the list of the games collected so far. Run it again after the game has ended.
 - For a game that should count toward achievements, set Data Mod back to the default.
 
 ## Reading the report
@@ -94,8 +91,8 @@ Things to know:
 | Command | What it does |
 | :--- | :--- |
 | `aoe2-recap install` | Place the recorder mod (again after every game update) |
-| `aoe2-recap collect` | Take the logs out of the game folder, one per game, and build the reports |
-| `aoe2-recap view` | Open the list of games in the browser |
+| `aoe2-recap view` | Take the logs out of the game folder, one per game, build the reports, and open the list of games in the browser |
+| `aoe2-recap collect` | The same collecting and building as `view`, without opening the browser. Use it to check that collecting works |
 | `aoe2-recap rebuild` | Build all reports again from the collected logs |
 | `aoe2-recap paths` | Print where the config, logs, reports and game folders are |
 | `aoe2-recap uninstall` | Remove the recorder mod (quit the game first) |
