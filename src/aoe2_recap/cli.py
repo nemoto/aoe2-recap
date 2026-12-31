@@ -109,12 +109,22 @@ def uninstall():
 
 
 def is_our_log(path):
-    """Whether a file is a log written by this tool's script (starts with a header word; version and player count look plausible)."""
+    """Whether a file is a log written by this tool's script (starts with a header word; version and player count look plausible).
+
+    A file the script went on writing after its start was collected has no header at the top (ADR-0006).
+    It counts as ours when it starts with a tick record and a header follows after complete records.
+    """
     with open(path, 'rb') as f:
         head = f.read(12)
     if len(head) < 12:
         return False
     kind, version, players = struct.unpack('<3i', head)
+    if kind == logfile.TICK:
+        ints = logfile.read_ints(path)
+        at = logfile.first_header(ints)
+        if at is None or at + 2 >= len(ints):
+            return False
+        kind, version, players = ints[at:at + 3]
     return kind == 0 and 1 <= version <= 100 and 1 <= players <= 8
 
 
@@ -159,7 +169,10 @@ def collect():
     done = []
     for src in sources:
         stem = _nfc(src.stem)
-        games = logfile.split_games(logfile.read_ints(src))
+        ints = logfile.read_ints(src)
+        if logfile.first_header(ints):
+            print(f'{src.name} starts in the middle of a game. That part is not collected; it is kept in logs/raw/')
+        games = logfile.split_games(ints)
         have = [logfile.read_ints(f) for f in logs.glob(f'*_{stem}.xsdat')]
         games = [g for g in games if g not in have]  # skip games already collected
         end = src.stat().st_mtime
@@ -267,47 +280,57 @@ def build_index():
 
 
 CHECK_SECONDS = 5  # how long the logs are watched; the script writes every 3 seconds of game time
-
-
-def _our_logs():
-    """Our logs in the game folder."""
-    return [f for f in (user_dir() / 'profile').glob('*.xsdat') if is_our_log(f)]
+MAC = sys.platform == 'darwin'  # the only system where the running check (_game_running) is verified
 
 
 def _watched_state():
-    """Size and last write of our logs and of the replay files in the game folder."""
-    state = {}
-    for f in [*_our_logs(), *(user_dir() / 'savegame').glob('*.aoe2record')]:
-        st = f.stat()
-        state[f.name] = (st.st_size, st.st_mtime_ns)
-    return state
+    """Size and last write of our logs and of the replay files in the game folder. Empty when there is no log of ours.
+
+    None when a file vanishes or cannot be read while it is looked at: something is working on the folder.
+    """
+    try:
+        logs = [f for f in (user_dir() / 'profile').glob('*.xsdat') if is_our_log(f)]
+        if not logs:
+            return {}
+        state = {}
+        for f in [*logs, *(user_dir() / 'savegame').glob('*.aoe2record')]:
+            st = f.stat()
+            state[f.name] = (st.st_size, st.st_mtime_ns)
+        return state
+    except OSError:
+        return None
 
 
 def game_in_progress():
     """Whether a game is being played now: a log or a replay file in the game folder changes while watched for CHECK_SECONDS.
 
-    The first line printed says whether the app is running. The watching is skipped, with False,
-    when the app is not running or there is no log to collect.
-    On Windows the running check is not verified, so it is neither printed nor relied on: logs are always watched.
+    On macOS the first line printed says whether the app is running, and the watching is skipped, with False,
+    when it is not. On other systems the running check is not verified, so it is neither printed nor relied on.
+    The watching is also skipped, with False, when there is no log to collect.
+    A file that vanishes or cannot be read while watched counts as a change.
     A paused game writes nothing, so it is not seen as in progress.
     """
-    if not WINDOWS:
+    if MAC:
         if not _game_running():
             print('Age of Empires II is not running')
             return False
         print('Age of Empires II is running')
-    if not _our_logs():
-        return False
     before = _watched_state()
+    if before == {}:
+        return False
     print('Checking whether a game is in progress', end='', flush=True)
     for _ in range(CHECK_SECONDS):
+        if before is None:
+            break
         time.sleep(1)
         print('.', end='', flush=True)
         if _watched_state() != before:
-            print()
-            return True
+            break
+    else:
+        print()
+        return False
     print()
-    return False
+    return True
 
 
 def collect_and_build():

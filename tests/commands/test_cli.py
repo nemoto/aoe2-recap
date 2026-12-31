@@ -28,6 +28,7 @@ def user(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, 'record_map', lambda path: 'Highland')
     monkeypatch.setattr(cli, '_game_running', lambda: False)
     monkeypatch.setattr(cli.time, 'sleep', lambda seconds: None)
+    monkeypatch.setattr(cli, 'MAC', True)
     return folder
 
 
@@ -585,12 +586,12 @@ def test_a_replay_file_still_being_written_means_a_game_is_in_progress(user, mon
     assert built == []
 
 
-def test_windows_watches_without_asking_whether_the_game_is_running(user, monkeypatch, capsys, built):
-    """QA02 AC-3-4: on Windows the running check is not relied on; logs in the game folder are always watched."""
+def test_other_systems_watch_without_asking_whether_the_app_is_running(user, monkeypatch, capsys, built):
+    """QA02 AC-3-4: outside macOS the running check is not relied on; logs in the game folder are always watched."""
     _one_game(user)
     waits = []
-    monkeypatch.setattr(cli, 'WINDOWS', True)
-    monkeypatch.setattr(cli, '_game_running', lambda: pytest.fail('the running check must not be used on Windows'))
+    monkeypatch.setattr(cli, 'MAC', False)
+    monkeypatch.setattr(cli, '_game_running', lambda: pytest.fail('the running check must not be used outside macOS'))
     monkeypatch.setattr(cli.time, 'sleep', waits.append)
 
     _run(monkeypatch, 'collect')
@@ -599,3 +600,69 @@ def test_windows_watches_without_asking_whether_the_game_is_running(user, monkey
     assert waits == [1] * cli.CHECK_SECONDS
     assert out.startswith(f'{CHECKING}{"." * cli.CHECK_SECONDS}\n')
     assert f'Collected: {FIRST}_Highland.xsdat' in out
+
+
+def test_a_file_that_vanishes_while_watched_means_a_game_is_in_progress(user, monkeypatch, capsys, built):
+    """QA02 AC-3-5: a watched file that disappears is a change, not an error; nothing is collected."""
+    _one_game(user)
+    replay = next((user / 'savegame').glob('*.aoe2record'))
+    extra = user / 'savegame' / 'SP Replay v101.103 @2026.12.24 100000.aoe2record'
+    extra.write_bytes(b'another replay')
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    monkeypatch.setattr(cli.time, 'sleep', lambda seconds: extra.unlink())
+
+    _run(monkeypatch, 'collect')
+
+    assert NOTICE in capsys.readouterr().out
+    assert (user / 'profile/Highland.xsdat').is_file()
+    assert replay.is_file()
+    assert built == []
+
+
+def test_a_file_that_cannot_be_read_while_watched_means_a_game_is_in_progress(user, monkeypatch, capsys, built):
+    """QA02 AC-3-5: an error from the file system while looking at the folder is taken as a game in progress."""
+    _one_game(user)
+
+    def unreadable(path):
+        raise PermissionError(path)
+
+    monkeypatch.setattr(cli, '_game_running', lambda: True)
+    monkeypatch.setattr(cli, 'is_our_log', unreadable)
+
+    assert cli.game_in_progress() is True
+    assert NOTICE not in capsys.readouterr().out
+
+
+TAIL = [1, 90000, 0, 1, 93000, 0]  # what the script goes on writing after the start of a game was collected
+
+
+def test_collect_takes_the_games_after_a_log_that_starts_in_the_middle(user, capsys):
+    """QA02 AC-2-3: a log without a header at the top is ours when a header follows; the games from there are collected."""
+    _replay(user, FIRST)
+    logfile.write_ints(user / 'profile/Highland.xsdat', TAIL + GAME_ONE)
+
+    done = cli.collect()
+
+    assert done == [cli.LOGS / f'{FIRST}_Highland.xsdat']
+    assert logfile.read_ints(done[0]) == GAME_ONE
+    assert 'Highland.xsdat starts in the middle of a game' in capsys.readouterr().out
+    kept = list((cli.LOGS / 'raw').glob('*_Highland.xsdat'))
+    assert [logfile.read_ints(f) for f in kept] == [TAIL + GAME_ONE]
+
+
+def test_collect_leaves_a_log_that_is_only_the_rest_of_a_game(user, capsys):
+    """QA02 AC-2-3: with no header anywhere there is no game to collect, so the file stays where it is."""
+    logfile.write_ints(user / 'profile/Highland.xsdat', TAIL)
+
+    assert cli.collect() == []
+    assert (user / 'profile/Highland.xsdat').is_file()
+    assert 'No logs to collect' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('ints', [[1, 5, 0, 7, 7, 7], [1, 5, 0, 0, 999, 2, 1, 1], [1, 5]])
+def test_is_our_log_refuses_other_files_that_start_like_a_tick(tmp_path, ints):
+    """QA02 AC-2-3: a tick at the top is not enough; a plausible header must follow after complete records."""
+    path = tmp_path / 'x.xsdat'
+    logfile.write_ints(path, ints)
+
+    assert cli.is_our_log(path) is False
