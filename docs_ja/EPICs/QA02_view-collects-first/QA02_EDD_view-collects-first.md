@@ -18,7 +18,7 @@ QA02。`view` が一覧を開く前に新しいゲームを取り込んでレポ
 ## 2. 変更の方針
 
 - 関数 `collect_and_build()` を1つ足す。いま `main()` の `collect` の分岐にある取り込みの手順を持ち、先頭に対戦が進行中かの判定を置く。`collect` と `view` の両方がこれを呼ぶ。
-- `game_in_progress()` を足す。補助の `_watched_state()`、定数 `CHECK_SECONDS = 5` と `MAC` も足す。このツールのログとリプレイファイルの大きさと更新時刻を1秒ずつ見て、最初の変化で見るのをやめる。見ているファイルが消えたり読めなくなったりした時も変化と見なす。`_game_running()` は、macOSだけで、見る必要があるかを決めるために使う。
+- `game_in_progress()` を足す。補助の `_watched_state()`、定数 `CHECK_SECONDS = 5` と `MAC` も足す。このツールのログとリプレイファイルの大きさと更新時刻を1秒ずつ見て、最初の変化で見るのをやめる。見ているファイルが消えた時も変化と見なす。もともと読めないファイルは見る対象から外す。`_game_running()` は、macOSだけで、見る必要があるかを決めるために使う。
 - `view` は標準出力を標準エラーに向けてこれを呼び、標準出力を1行に保つ。
 - `logfile.py` に `first_header(ints)` を足し、`is_our_log()` と `collect()` の先頭で使う。対戦の途中で始まるログを、最初のヘッダから後の対戦だけ取り込む(ADR-0006 DP-06)。
 - 触らないもの: `check_mod()`、`build()`、`build_index()`、各コマンドの引数、`collect` の表示の文言(対戦の途中で始まるログの1行を除く)。`collect()` で変えるのは先頭だけで、上の2か所である。
@@ -42,16 +42,16 @@ QA02。`view` が一覧を開く前に新しいゲームを取り込んでレポ
 - `logfile.first_header(ints) -> int | None`
     - `ints` の記録を先頭から読み、最初のヘッダの記録(種別 `HEADER`、番号0)の位置を返す。無い時、またはヘッダの前で未知の種別や途中で切れた記録に当たった時は `None` を返す。
 - `is_our_log(path) -> bool`
-    - 先頭がヘッダ(種別0)で、バージョンが1〜100、プレイヤー数が1〜8なら `True`。先頭が tick の記録で、`first_header()` が完全な記録の先にヘッダを見つけ、そのヘッダのバージョンとプレイヤー数がもっともらしい時も `True`。12バイトに満たないファイル、ヘッダの無いファイル、そのほかのファイルは `False`。
+    - 先頭がヘッダ(種別0)で、バージョンが1〜100、プレイヤー数が1〜8なら `True`。先頭がヘッダでなくても、`first_header()`が完全な記録の先にヘッダを見つけ、そのヘッダのバージョン、プレイヤー数、マップの大きさ(幅と高さが1〜1024)がもっともらしい時は`True`。12バイトに満たないファイル、ヘッダの無いファイル、そのほかのファイルは `False`。
 - `_watched_state() -> dict | None`
-    - `profile/` のこのツールのログと `savegame/` のリプレイファイルについて、ファイル名ごとに大きさと更新時刻(`st_size`、`st_mtime_ns`)を返す。このツールのログが無ければ `{}`。フォルダを見ている間に `OSError` が起きた時(ファイルが消えた、読めない)は `None`。
+    - `profile/` のこのツールのログと `savegame/` のリプレイファイルについて、ファイル名ごとに大きさと更新時刻(`st_size`、`st_mtime_ns`)を返す。このツールのログが無ければ`None`。読む時に`OSError`が起きたファイルは外す。そのため、読めないままのファイルは変化にならず、消えたファイルは変化になる。
 - `game_in_progress() -> bool`
     - 対戦がいま進行中かを判定する。定数: `CHECK_SECONDS = 5`、`MAC = sys.platform == 'darwin'`。
     - macOS(`MAC`)では、最初にアプリが起動しているか(`_game_running()`)をprintする。起動していなければ`Age of Empires II is not running`をprintし、見ずに`False`を返す。起動していれば`Age of Empires II is running`をprintする。macOS以外ではこの行をprintせず、`_game_running()`も呼ばない。
-    - `profile/`にこのツールのログが無い(`_watched_state()`が`{}`)とき: 見ずに`False`を返す。
-    - それ以外は、`Checking whether a game is in progress` を print したうえで、最大 `CHECK_SECONDS` 回、`time.sleep(1)` を呼び、点を1つ print し、`_watched_state()` を最初の状態と比べる。最初に変化があった時点で行を閉じて `True` を返す。変化が無ければ行を閉じて `False` を返す。`_watched_state()` が `None` の時(最初でも見ている間でも)は変化と見なし、`True` を返す。エラーにはしない。
+    - `profile/`にこのツールのログが無い(`_watched_state()`が`None`)とき: 見ずに`False`を返す。
+    - それ以外は、`Checking whether a game is in progress` を print したうえで、最大 `CHECK_SECONDS` 回、`time.sleep(1)` を呼び、点を1つ print し、`_watched_state()` を最初の状態と比べる。最初に変化があった時点で行を閉じて `True` を返す。変化が無ければ行を閉じて `False` を返す。最初の`_watched_state()`が`None`(ログが無い)なら、見ずに`False`を返す。
     - macOS以外: アプリの起動判定は未検証なので使わず、フォルダにログがあれば必ず見る。
-    - 表示は標準出力(`view` では出力が標準エラーに向く)。例外: フォルダの `OSError` は上のとおり `True` にする。ほかは捕まえない。
+    - 表示は標準出力(`view` では出力が標準エラーに向く)。例外: 見ているファイルの`OSError`は上のとおり`_watched_state()`の中で扱う。ほかは捕まえない。
 - `collect_and_build() -> bool`
     - 先頭で `game_in_progress()` を呼ぶ。`True` なら `Not collecting: a game is in progress. Run again after the game ends` を print して `False` を返す。`check_mod()` は呼ばず、ファイルを動かさず、レポートも作らない。
     - 進行中でなければ `check_mod()`、`collect()`、取り込んだログごとの `build()` を呼び、`True` を返す。
@@ -85,12 +85,12 @@ QA02。`view` が一覧を開く前に新しいゲームを取り込んでレポ
 | AC-1-3 | ユニット | `capsys` で、`view --no-open` の標準出力が一覧のパス1行だけで、`Collected:` と `No logs to collect` が標準エラーに出る。 |
 | AC-2-1 | ユニット | `collect` でログが取り込まれ、レポートと一覧ができ、経過と `List:` の行が標準出力に出る。既存の `collect` のテストが通り続ける。 |
 | AC-2-2 | ユニット | `collect_and_build` を差し替え、`collect` と `view` の両方がそれを呼ぶ。 |
-| AC-2-3 | ユニット | 対戦の続きで始まり、その後にヘッダがあるログ: `collect()` がヘッダから後の対戦を取り込み、`starts in the middle of a game` の行を出し、元のファイルを丸ごと `logs/raw/` に残す。ヘッダの無いファイルはゲームのフォルダに残り、`No logs to collect` が出る。tick で始まっても、完全な記録の先にもっともらしいヘッダが無いファイルは、`is_our_log()` が受け付けない。 |
+| AC-2-3 | ユニット | 対戦の続きで始まり、その後にヘッダがあるログ: `collect()` がヘッダから後の対戦を取り込み、`starts in the middle of a game` の行を出し、元のファイルを丸ごと `logs/raw/` に残す。ヘッダの無いファイルはゲームのフォルダに残り、`No logs to collect` が出る。ヘッダより前の部分は、このツールのどの記録で始まってもよい(tick、または走査中に書かれるNEWの記録)。先頭がヘッダでなく、完全な記録の先にもっともらしいヘッダも無いファイルは、`is_our_log()`が受け付けない。 |
 | AC-3-1 | ユニット | 進行中(`_playing`)に `collect` が旨を標準出力に出す。profile のログは動かず、`logs/` に何も増えず、レポートも `index.html` もできない。 |
 | AC-3-2 | ユニット | 進行中(`_playing`)に `view` が旨を標準エラーに出し、profile のログは動かず、一覧を作り直して `webbrowser.open` を呼ぶ。`--no-open` では標準出力がパス1行。 |
 | AC-3-3 | ユニット | 最初の待ちでログが伸びると、`game_in_progress()` は待ち1回、点1つで `True` を返す。変化が無い場合(`_idle`)は、1秒の待ちが `CHECK_SECONDS` 回、`Checking whether a game is in progress` の後に同じ数の点が出て、ログが取り込まれる。`view` ではその行が標準エラーに出て、標準出力はパスだけ。リプレイファイルが伸びた場合も取り込まれない。 |
 | AC-3-4 | ユニット | アプリが起動していない: 待たず、`Age of Empires II is not running` の行が出て、ログが取り込まれる。アプリが起動中でログが無い: 待たず、`Age of Empires II is running` の後に `No logs to collect` が出る。macOS 以外(`MAC` を `False` にし、`_game_running` は呼ばれたらテストが失敗するようにする): ログを `CHECK_SECONDS` 回の待ちで見る。 |
-| AC-3-5 | ユニット | 最初の待ちで、見ているリプレイファイルが消える: 進行中と判定し、何も取り込まず、エラーも起きない。フォルダを見ている間に `OSError` が起きる(`is_our_log` が `PermissionError` を出すようにする): `game_in_progress()` が `True` を返す。 |
+| AC-3-5 | ユニット | 最初の待ちで、見ているリプレイファイルが消える: 進行中と判定し、何も取り込まず、エラーも起きない。前も後も読めないリプレイファイル(リンク先の無いリンク): 変化にならず、ログが取り込まれる。 |
 | AC-4-1 | 人が確認 | 4つの文書を読んで確かめる。テストは書かない。 |
 
 既存の `test_view_no_open_only_prints_the_path`(E01 AC-4-3)と `test_view_opens_the_list_in_the_browser` は、`_game_running` の固定だけで通る見込み。通らなければ、直す前に理由を確かめる。

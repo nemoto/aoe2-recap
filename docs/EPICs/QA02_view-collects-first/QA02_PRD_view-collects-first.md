@@ -74,7 +74,7 @@ The same players as E01: single-player skirmish on the Steam version of the game
 | :--- | :--- | :--- |
 | AC-2-1 | `collect` checks the mod, collects the logs, builds the reports of the collected games and rebuilds the list, and prints its progress to standard output. | machine |
 | AC-2-2 | `collect` and `view` call the same function for collecting. | machine |
-| AC-2-3 | A log without a header at the top is also treated as a log of this tool when it starts with a tick record and has a header after complete records. The games from the first header on are collected. The part before it is not collected: a line says so, and the original file is kept in `logs/raw/`. A file with no header, and a file of another script, stay out of scope. | machine |
+| AC-2-3 | A log without a header at the top is also treated as a log of this tool when complete records of this tool lead from the top to a plausible header. The games from the first header on are collected. The part before it is not collected: a line says so, and the original file is kept in `logs/raw/`. A file with no header, and a file of another script, stay out of scope. | machine |
 
 ### US-3: Nothing is collected while a game is in progress
 * **Overview:** A game is in progress when the size or last write time of the tool's logs (`profile/*.xsdat`) or of the replay files (`savegame/*.aoe2record`) in the game's folder changes while they are watched for 5 seconds. The recording script appends every 3 seconds of game time during a game. All the logs are watched together. Decision: ADR-0006 DP-01.
@@ -86,7 +86,7 @@ The same players as E01: single-player skirmish on the Steam version of the game
 | AC-3-2 | While a game is in progress, `view` prints on standard error that it did not collect, rebuilds the list and opens it; with `--no-open` it prints the path instead of opening. | machine |
 | AC-3-3 | When the app is running (macOS) and the game's folder has a log of this tool, the command prints `Checking whether a game is in progress` and watches the logs and the replay files for 5 seconds, with one dot per second. If nothing changes, collecting goes on; if something changes, the watching ends there and a game is in progress. | machine |
 | AC-3-4 | On macOS the first line the command prints says whether the app is running: `Age of Empires II is not running` or `Age of Empires II is running`. When the app is not running, or it is running and there is no log of this tool, the command goes on without watching. Outside macOS the check of whether the app is running is not used: this line is not printed, and the logs are always watched when there is one. | machine |
-| AC-3-5 | When a watched file vanishes or cannot be read during the watching, a game is judged to be in progress (nothing is collected) and the command does not stop with an error. | machine |
+| AC-3-5 | When a watched file vanishes during the watching, a game is judged to be in progress (nothing is collected). A file that cannot be read before and after is left out and does not block collecting. In neither case does the command stop with an error. | machine |
 
 ### US-4: Documents
 * **Overview:** The usage and the command table in the READMEs and the description in the architecture document follow the new behaviour, in English and in Japanese.
