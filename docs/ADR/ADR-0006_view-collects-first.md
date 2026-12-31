@@ -1,4 +1,4 @@
-# ADR-0006: `view` collects new games first, and nothing is collected while the game is running
+# ADR-0006: `view` collects new games first, and nothing is collected while a game is in progress
 
 ---
 
@@ -8,22 +8,24 @@ After a game the user types two commands: `aoe2-recap collect` and then `aoe2-re
 
 `collect` runs `check_mod()`, then `collect()` (writes each game's log to `logs/`, moves the original file to `logs/raw/`, copies the replay), then `build()` for each collected game, then `build_index()`. `view` runs `build_index()`, prints the path of the list on standard output, and opens the list in the browser unless `--no-open` is given (`src/aoe2_recap/cli.py`).
 
-If `view` collects, the user may run it during a game. `collect()` does not check whether the game is running today; only `uninstall` does (`_game_running()`). The game keeps appending to the log during a game, so moving the original file at that moment may split the record of that game. This has not been checked on a real machine.
+If `view` collects, the user may run it during a game. `collect()` does not check whether a game is in progress. The game keeps appending to the log during a game, so moving the original file at that moment may split the record of that game. This has not been checked on a real machine.
+
+The app often stays open after a game while the user reads the report, so whether the app is running does not tell whether a game is in progress. The recording script appends to the log every 3 seconds of game time during a game, so a log or a replay file that changes tells that a game is in progress.
 
 ---
 
 ## 2. Options (選択肢)
 
-### DP-01: Collecting while the game is running
-**Chosen: A**
+### DP-01: Collecting while a game is in progress
+**Chosen: B**
 
-#### Option A: Do not collect while the game is running
-* **Overview:** `collect` prints that nothing was collected and ends. `view` prints the same, then rebuilds the list and opens it.
-* **Pros:** ADR-0005 makes `uninstall` refuse to run while the game is running; collecting, which also changes the game's folder, gets the same protection.
-* **Cons:** The user must run the command again after the game ends.
+#### Option A: Do not collect while the app is running
+* **Not chosen:** The most common use is to read the report with the app still open after a game, and nothing could be collected then.
 
-#### Option B: Protect `view` only
-* **Not chosen:** `collect` would still move the file during a game, so the same problem stays reachable.
+#### Option B: Watch the logs and the replay files for 5 seconds, and do not collect if one changes
+* **Overview:** When the app is running and there is a log of this tool in the game's folder, the size and last write time of the logs (`profile/*.xsdat`) and the replay files (`savegame/*.aoe2record`) are watched for 5 seconds, one dot per second. If anything changes, a game is in progress: `collect` prints that nothing was collected and ends, and `view` prints the same, then rebuilds the list and opens it. If nothing changes in 5 seconds, collecting goes on. When the app is not running, or there is no log to check, collecting goes on without watching.
+* **Pros:** A game that has ended is collected even when the app is open. The recording script appends every 3 seconds of game time, so 5 seconds is enough to see a game in progress.
+* **Cons:** It takes 5 seconds when the app is running and there is a log. A paused game and the first seconds of a game do not change the files, so they are not seen as in progress.
 
 #### Option C: No protection
 * **Not chosen:** It accepts a possible split record for a game with no way to recover it.
@@ -79,24 +81,24 @@ If `view` collects, the user may run it during a game. `collect()` does not chec
 
 ## 3. Decision (決定)
 
-- [DP-01] Collecting while the game is running / 結果: 選択(A) / 根拠: Collecting moves a file the game is still writing, which may split the record of that game; as a precaution it is not done, like `uninstall` in ADR-0005.
+- [DP-01] Collecting while a game is in progress / 結果: 選択(B) / 根拠: Collecting moves a file the game is still writing, which may split the record of that game; a change of the logs or the replay files within 5 seconds shows a game in progress, and it still lets the user collect with the app open after a game.
 - [DP-02] Role of the `collect` command / 結果: 選択(A) / 根拠: The collecting part stays as it is and `view` reuses it.
 - [DP-03] Where `view` prints its progress / 結果: 選択(A) / 根拠: With one line on standard output, `view --no-open` still only prints the path (E01 AC-4-3).
 - [DP-04] Collecting with `view --no-open` / 結果: 選択(A) / 根拠: `--no-open` only skips opening, so "view always collects" has no exception.
 - [DP-05] When collecting fails inside `view` / 結果: 選択(B) / 根拠: The collecting part is not changed, so no new handling is added.
 
-1. While the game is running, nothing is collected. `collect` prints that it did not collect and does nothing else. `view` prints that it did not collect, then rebuilds the list and opens it.
+1. While a game is in progress, nothing is collected. A game is in progress when the logs of this tool in the game's folder or the replay files change while they are watched for 5 seconds (one dot per second). The watching is done only when the app is running and there is a log; otherwise a line says that the game is not running, or that it is running but there is no log to check, and collecting goes on. On Windows the running check is not used, and logs are always watched. When a game is in progress, `collect` prints that it did not collect and does nothing else. `view` prints that it did not collect, then rebuilds the list and opens it.
 2. `collect` stays as it is: collect, build the reports of the collected games, rebuild the list. `view` does what `collect` does now, then what `view` does now. Both use the same collecting code. In `view` the list is rebuilt once, and the closing line of `collect` (`List: ... (open it with: aoe2-recap view)`) is not printed.
 3. In `view`, progress of collecting goes to standard error and standard output stays one line, the path of the list. The `collect` command keeps printing to standard output.
 4. `view --no-open` also collects. It skips only opening the list. No option skips collecting.
 5. No new handling is added for a failure of collecting inside `view`. It stops in the same way as `collect` does today.
 
-This adds one rule to the ownership rules of ADR-0005: collecting is not done while the game is running. It does not overturn ADR-0005.
+This adds one rule to the ownership rules of ADR-0005: collecting is not done while a game is in progress. It does not overturn ADR-0005.
 
 ---
 
 ## 5. Consequences (結果)
 
-* **Positive:** The steps after a game become one command. The rule of not touching the game's folders while the game runs now covers collecting, not only `uninstall`.
-* **Accepted costs:** Where the game's folder cannot be found, `view` used to open a past list; after this change it ends with an error. The running check (`_game_running`) is unverified on Windows, and a wrong "running" result skips collecting. `view --no-open` and `collect` become almost the same. Whether moving the log during a game really splits the record has not been checked on a real machine.
+* **Positive:** The steps after a game become one command. The rule of not touching the game's folders while a game is in progress now covers collecting, not only `uninstall`.
+* **Accepted costs:** Where the game's folder cannot be found, `view` used to open a past list; after this change it ends with an error. While a game is paused, and for about 20 seconds after it starts (the recording script is scanning and has not begun to append), the files do not change, so the game is not seen as in progress. Collecting then moves the log to `logs/raw/`, and the rest of that game is written to a file without the header, which is not collected (not checked on a real machine). The README tells the user not to run the commands then. When the app is running and there is a log, `view` and `collect` take 5 seconds. All the logs are watched together, so one change in any of them stops collecting. The running check (`_game_running`) is unverified on Windows, so it is not used there and the logs are always watched when there is one. `view --no-open` and `collect` become almost the same. Whether moving the log during a game really splits the record has not been checked on a real machine.
 * **Affected parts:** `src/aoe2_recap/cli.py` (`main`, `collect`), `tests/commands/test_cli.py`, `README.md` and `README_ja.md`, `docs/architecture.md`, BR-9 in `docs/BRD.md` (its target of 2 commands is now met with 1; the BRD itself is not changed).
