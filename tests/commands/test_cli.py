@@ -352,6 +352,7 @@ def test_view_runs_its_steps_in_order(user, monkeypatch):
     monkeypatch.setattr(cli, '_game_running', lambda: calls.append('running') or False)
     monkeypatch.setattr(cli, 'check_mod', lambda: calls.append('check_mod'))
     monkeypatch.setattr(cli, 'collect', lambda: calls.append('collect') or [first, second])
+    monkeypatch.setattr(cli, 'paired_logs', lambda: [first, second])
     monkeypatch.setattr(cli, 'build', lambda log: calls.append(f'build {log.name}'))
     monkeypatch.setattr(cli, 'build_index', lambda: calls.append('build_index') or index)
     monkeypatch.setattr(cli.webbrowser, 'open', lambda url: calls.append(f'open {url}'))
@@ -677,3 +678,80 @@ def test_is_our_log_refuses_other_files_without_a_header_at_the_top(tmp_path, in
     logfile.write_ints(path, ints)
 
     assert cli.is_our_log(path) is False
+
+
+def _collected(stamp):
+    """A game already in logs/ with its replay file, as collect() leaves it."""
+    cli.LOGS.mkdir(parents=True, exist_ok=True)
+    log = cli.LOGS / f'{stamp}_Highland.xsdat'
+    logfile.write_ints(log, GAME_ONE)
+    log.with_suffix('.aoe2record').write_bytes(b'replay')
+    return log
+
+
+def _reported(log):
+    (cli.OUT / f'{log.stem}.html').write_text('x', encoding='utf-8')
+    _summary(cli.OUT, f'{log.stem}.html', 30)
+
+
+def test_reports_missing_from_earlier_runs_are_built(user, monkeypatch, built):
+    """QA02 AC-1-4: every collected game without a report gets one, not only the games collected this time."""
+    done, missing = _collected(FIRST), _collected(SECOND)
+    _reported(done)
+
+    _run(monkeypatch, 'collect')
+
+    assert built == [missing]
+
+
+def test_a_report_without_its_summary_is_built_again(user, monkeypatch, built):
+    """QA02 AC-1-4: the page and the summary for the list both count; one alone is a missing report."""
+    log = _collected(FIRST)
+    (cli.OUT / f'{log.stem}.html').write_text('x', encoding='utf-8')
+
+    _run(monkeypatch, 'collect')
+
+    assert built == [log]
+
+
+def test_a_report_that_cannot_be_built_does_not_stop_the_others(user, monkeypatch, mocker, capsys):
+    """QA02 AC-1-5: the failure is said in one line; the other reports are built and the list is opened."""
+    opened = mocker.patch.object(cli.webbrowser, 'open')
+    bad, good = _collected(FIRST), _collected(SECOND)
+    made = []
+
+    def build(log):
+        if log == bad:
+            raise ValueError('replay file is cut off')
+        made.append(log)
+
+    monkeypatch.setattr(cli, 'build', build)
+
+    _run(monkeypatch, 'view')
+
+    got = capsys.readouterr()
+    assert f'Could not build the report of {bad.name}: ValueError: replay file is cut off' in got.err
+    assert made == [good]
+    assert got.out == f'{cli.OUT / "index.html"}\n'
+    opened.assert_called_once_with((cli.OUT / 'index.html').as_uri())
+
+
+def test_a_failed_report_is_tried_again_the_next_time(user, monkeypatch, capsys):
+    """QA02 AC-1-5: nothing is remembered about a failure, so the next run builds the report once it can."""
+    log = _collected(FIRST)
+    outcomes = [ValueError('not yet'), None]
+    made = []
+
+    def build(path):
+        outcome = outcomes.pop(0)
+        if outcome:
+            raise outcome
+        made.append(path)
+
+    monkeypatch.setattr(cli, 'build', build)
+
+    _run(monkeypatch, 'collect')
+    _run(monkeypatch, 'collect')
+
+    assert made == [log]
+    assert capsys.readouterr().out.count('Could not build the report of') == 1

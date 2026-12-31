@@ -336,17 +336,24 @@ def game_in_progress():
 
 
 def collect_and_build():
-    """Collect the logs piled up in the game folder and build the report of each collected game (ADR-0006).
+    """Collect the logs piled up in the game folder and build the report of each collected game that has none (ADR-0006).
 
     Nothing is collected while a game is in progress.
+    A report that cannot be built is said in one line and the others are still built; it is tried again next time.
     Returns True when the collecting was done, False when it was skipped because a game is in progress.
     """
     if game_in_progress():
         print('Not collecting: a game is in progress. Run again after the game ends')
         return False
     check_mod()
-    for f in collect():
-        build(f)
+    collect()
+    for f in paired_logs():
+        if (OUT / f'{f.stem}.html').exists() and (OUT / f'{f.stem}.json').exists():
+            continue
+        try:
+            build(f)
+        except Exception as e:  # one bad log or replay file must not keep the other games from the list
+            print(f'Could not build the report of {f.name}: {type(e).__name__}: {e}')
     return True
 
 
