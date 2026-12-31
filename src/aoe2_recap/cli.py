@@ -1,11 +1,13 @@
 """Commands: install the recording script, collect the logs, build and open the reports."""
 
 import argparse
+import contextlib
 import json
 import re
 import shutil
 import struct
 import subprocess
+import sys
 import time
 import unicodedata
 import webbrowser
@@ -264,6 +266,21 @@ def build_index():
     return index
 
 
+def collect_and_build():
+    """Collect the logs piled up in the game folder and build the report of each collected game (ADR-0006).
+
+    Nothing is collected while the game is running.
+    Returns True when the collecting was done, False when it was skipped because the game is running.
+    """
+    if _game_running():
+        print('Not collecting: the game is running. Run again after the game ends')
+        return False
+    check_mod()
+    for f in collect():
+        build(f)
+    return True
+
+
 def paired_logs():
     """The logs in logs/ that have their replay file. Oldest first."""
     return sorted(f for f in LOGS.glob('2*.xsdat') if f.with_suffix('.aoe2record').exists())
@@ -278,7 +295,7 @@ def main():
     sub.add_parser('collect', help='collect the logs from the game folder, one per game, and build the reports and the list')
     p = sub.add_parser('dump', help='print an outline of a log')
     p.add_argument('file')
-    p = sub.add_parser('view', help='open the list of games in the browser')
+    p = sub.add_parser('view', help='collect the logs, build the reports, then open the list of games in the browser')
     p.add_argument('--no-open', action='store_true')
     sub.add_parser('rebuild', help='build the reports of all collected games and the list again')
     a = ap.parse_args()
@@ -291,12 +308,12 @@ def main():
                             ('game user folder', user_dir())):
             print(f'{label}: {path}')
     elif a.cmd == 'collect':
-        check_mod()
-        for f in collect():
-            build(f)
-        print(f'List: {build_index()} (open it with: aoe2-recap view)')
+        if collect_and_build():
+            print(f'List: {build_index()} (open it with: aoe2-recap view)')
     elif a.cmd == 'view':
-        index = build_index()
+        with contextlib.redirect_stdout(sys.stderr):
+            collect_and_build()
+            index = build_index()
         print(index)
         if not a.no_open:
             webbrowser.open(index.as_uri())
