@@ -109,7 +109,7 @@ The app often stays open after a game while the user reads the report, so whethe
 5. No new handling is added for a failure of collecting inside `view`. It stops in the same way as `collect` does today.
 6. A file in the game's folder also counts as a log of this tool when it starts with a tick record and, after complete records, has a plausible header (version 1 to 100, 1 to 8 players). The games from the first header on are collected as usual. The part before the first header is not collected; the original file is kept in `logs/raw/`, and `collect` prints `{file name} starts in the middle of a game. That part is not collected; it is kept in logs/raw/`. A file with no header anywhere has no game to collect and is left in the game's folder.
 
-This adds one rule to the ownership rules of ADR-0005: collecting is not done while a game is in progress. It also widens rule 3 of ADR-0005 ("`collect` handles only the `.xsdat` files that start with a record of this tool's header") to the files of decision 6. It does not overturn ADR-0005.
+This adds one rule to the ownership rules of ADR-0005: collecting is not done while a game is in progress. It also widens rule 3 of ADR-0005 ("`collect` handles only `.xsdat` files that start with this tool's header record") to the files of decision 6. It does not overturn ADR-0005.
 
 ---
 
