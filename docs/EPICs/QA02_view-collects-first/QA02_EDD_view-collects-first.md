@@ -1,6 +1,6 @@
 # EDD: view-collects-first
 
-QA02. `view` collects new games and builds their reports before it opens the list, and nothing is collected while a game is in progress. A game is in progress when the tool's logs or the replay files in the game's folder change while they are watched for 5 seconds. Requirements are in `docs/EPICs/QA02_view-collects-first/QA02_PRD_view-collects-first.md`.
+QA02. `view` collects new games and builds the reports that are missing before it opens the list, and nothing is collected while a game is in progress. A game is in progress when the tool's logs or the replay files in the game's folder change while they are watched for 5 seconds. Requirements are in `docs/EPICs/QA02_view-collects-first/QA02_PRD_view-collects-first.md`.
 
 ---
 
@@ -8,7 +8,7 @@ QA02. `view` collects new games and builds their reports before it opens the lis
 
 | ID | Covered by this EDD |
 |---|---|
-| US-1 | All (AC-1-1 to AC-1-3) |
+| US-1 | All (AC-1-1 to AC-1-5) |
 | US-2 | All (AC-2-1 to AC-2-3) |
 | US-3 | All (AC-3-1 to AC-3-5) |
 | US-4 | All (AC-4-1) |
@@ -17,11 +17,11 @@ QA02. `view` collects new games and builds their reports before it opens the lis
 
 ## 2. Approach
 
-- Add one function, `collect_and_build()`, that holds the collecting steps now written in the `collect` branch of `main()`, with the check of a game in progress in front. Both `collect` and `view` call it.
+- Add one function, `collect_and_build()`, that holds the collecting steps now written in the `collect` branch of `main()`, with the check of a game in progress in front. After `collect()` it builds the report of every paired log (`paired_logs()`) that has no page and summary in `reports/`, and says a failed build in one line instead of stopping. Both `collect` and `view` call it.
 - Add `game_in_progress()`, with the helper `_watched_state()` and the constants `CHECK_SECONDS = 5` and `MAC`. It watches the size and last write time of the tool's logs and of the replay files, one second at a time, and stops at the first change. A file that vanishes counts as a change; a file that cannot be read at all is left out. `_game_running()` is used only on macOS, to decide whether the watching is needed.
 - `view` calls it with standard output redirected to standard error, so its standard output stays one line.
 - Add `first_header(ints)` to `logfile.py`, and use it in `is_our_log()` and at the top of `collect()` so that a log that starts in the middle of a game is collected from its first header on (ADR-0006 DP-06).
-- Not touched: `check_mod()`, `build()`, `build_index()`, the arguments of every command, the output text of `collect` apart from the one line for a log that starts in the middle of a game. Of `collect()` only the start is changed, in the two places above.
+- Not touched: `check_mod()`, `build()`, `build_index()`, `rebuild`, the arguments of every command, the output text of `collect` apart from the one line for a log that starts in the middle of a game. Of `collect()` only the start is changed, in the two places above.
 - Risk: a paused game and the first seconds of a game do not change the files, so they are not seen as in progress, and the rest of that game stays in `logs/raw/`; the running check is verified only on macOS and is not used elsewhere; where the game's user folder cannot be found `view` now ends with an error (all in ADR-0006, Consequences).
 
 ---
@@ -54,9 +54,11 @@ No new module and no new dependency.
     - Prints to standard output (in `view` the output goes to standard error). Exceptions: an `OSError` from a watched file is handled in `_watched_state()` as above; others are not caught.
 - `collect_and_build() -> bool`
     - Calls `game_in_progress()` first. If it returns `True`, prints `Not collecting: a game is in progress. Run again after the game ends` and returns `False`; it does not call `check_mod()`, moves no file and builds no report.
-    - Otherwise calls `check_mod()`, `collect()`, and `build()` for each collected log, and returns `True`.
+    - Otherwise calls `check_mod()` and `collect()`, then `build()` for each log of `paired_logs()` (logs in `logs/` that have their replay file, oldest first) that lacks `reports/{stem}.html` or `reports/{stem}.json`, and returns `True`.
+    - When `build()` raises an `Exception`, prints `Could not build the report of {log file name}: {exception type}: {message}` and goes on with the next log. Nothing is remembered, so the log is tried again at the next call.
     - Prints to standard output. It takes no argument for the destination.
-    - Exceptions: none caught. Exceptions and `SystemExit` from `check_mod()`, `collect()`, `build()` and `user_dir()` propagate as they do in `collect` today.
+    - Exceptions: only an `Exception` from `build()` is caught. Exceptions and `SystemExit` from `check_mod()`, `collect()` and `user_dir()` propagate as they do in `collect` today.
+- `paired_logs()`: no change. `rebuild` keeps calling `build()` for each of its logs without catching.
 - `main()`, command `collect`: `if collect_and_build(): print(f'List: {build_index()} (open it with: aoe2-recap view)')`. While a game is in progress no list is built; the exit code is 0.
 - `main()`, command `view` (arguments unchanged: `--no-open`): inside `contextlib.redirect_stdout(sys.stderr)` it calls `collect_and_build()` and `index = build_index()` (the list is rebuilt even while a game is in progress). Outside it, prints `index` to standard output and, unless `--no-open`, calls `webbrowser.open(index.as_uri())`.
 - `collect()`: for each log in `profile/` that `is_our_log()` accepts, when `first_header(ints)` is not 0 it prints `{file name} starts in the middle of a game. That part is not collected; it is kept in logs/raw/`, then goes on as before (the games from the first header on are collected, and the original file is moved to `logs/raw/`). It does not check whether a game is in progress.
@@ -66,7 +68,7 @@ No new module and no new dependency.
 
 ## 5. Considerations
 
-- Error handling: a failure inside `collect_and_build()` stops `view` as it stops `collect` today; the list is not opened (ADR-0006 DP-05).
+- Error handling: a report that cannot be built is said in one line and does not stop `view` or `collect`; `view` still rebuilds and opens the list. The failures of `check_mod()` and `collect()` and the exit when the game's user folder is not found stop them as before (ADR-0006 DP-05). A game that keeps failing is tried and reported at every run.
 - Compatibility: the output text and destination of `collect` are unchanged. `view --no-open` still prints only the path on standard output (E01 AC-4-3).
 - Safety: the game's folders are not written while a game is in progress (ADR-0005, ADR-0006).
 - Time: with a log in the folder and the app running (always, outside macOS), `view` and `collect` take 5 seconds unless a change ends the watching sooner. All the logs are watched together, so one change in any of them stops collecting.
@@ -80,9 +82,11 @@ All tests fix `_game_running` with `monkeypatch` so that the result does not dep
 
 | AC | Method | Main points |
 |---|---|---|
-| AC-1-1 | unit | Replace `check_mod`, `collect`, `build`, `build_index` and `webbrowser.open` with recorders; the call order is as required. |
+| AC-1-1 | unit | Replace `check_mod`, `collect`, `paired_logs`, `build`, `build_index` and `webbrowser.open` with recorders; the call order is as required. A failure of `collect()` is not caught: the list is neither rebuilt nor opened. |
 | AC-1-2 | unit | `view --no-open` moves the log into `logs/` and builds the report; `webbrowser.open` is not called; the parser rejects an option that skips collecting. |
 | AC-1-3 | unit | With `capsys`, standard output of `view --no-open` is the one path line; `Collected:` and `No logs to collect` are on standard error. |
+| AC-1-4 | unit | Two collected games, one with its page and summary and one without: only the one without is built, though it was not collected now. A game with the page but no summary is built. |
+| AC-1-5 | unit | `build()` raises for one game: its line is on standard error, the other game is built, standard output is the path and the browser is opened. With a `build()` that fails once, two runs of `collect` build the game at the second run and print the line once. |
 | AC-2-1 | unit | `collect` collects the log, builds the report and the list, and prints progress and the `List:` line to standard output; the existing `collect` tests still pass. |
 | AC-2-2 | unit | Replace `collect_and_build`; both `collect` and `view` call it. |
 | AC-2-3 | unit | A log that starts with the tail of a game and has a header after it: `collect()` collects the games from the header on, prints the `starts in the middle of a game` line, and keeps the whole original in `logs/raw/`. A file with no header stays in the game's folder and `No logs to collect` is printed. The part before the header may start with any record of the tool (a tick, or a NEW record written during the scan). `is_our_log()` refuses files whose top is not a header and that have no plausible header after complete records. |
@@ -101,7 +105,7 @@ The existing `test_view_no_open_only_prints_the_path` (E01 AC-4-3) and `test_vie
 
 | Decision | Reference |
 |---|---|
-| Not collecting while a game is in progress, decided by watching the logs and the replay files for 5 seconds; `collect` unchanged except that it also takes the games of a log that starts in the middle of a game; progress of `view` on standard error; `--no-open` still collects; no new handling of a failure (DP-01 to DP-06) | `docs/ADR/ADR-0006_view-collects-first.md` |
+| Not collecting while a game is in progress, decided by watching the logs and the replay files for 5 seconds; `collect` unchanged except that it also takes the games of a log that starts in the middle of a game; progress of `view` on standard error; `--no-open` still collects; a failed report is said in one line, the rest is built and the missing reports are tried at every run (DP-01 to DP-06) | `docs/ADR/ADR-0006_view-collects-first.md` |
 | The tool writes only its own files in the game's folders | ADR-0005 |
 
 ---

@@ -30,14 +30,14 @@ The same players as E01: single-player skirmish on the Steam version of the game
 ## 3. Scope
 
 ### 3.1 In scope
-- `view` collects new games, builds their reports and rebuilds the list, then opens the list
+- `view` collects new games, builds the reports that are missing and rebuilds the list, then opens the list
+- A report that cannot be built does not stop the others or the list
 - Not collecting while a game is in progress
 - `README.md`, `README_ja.md`, `docs/architecture.md` and `docs_ja/architecture.md` describe the new behaviour
 
 ### 3.2 Out of scope
 - Making `collect` collect only
 - An option to skip collecting
-- Skipping a failed game and carrying on
 - Verifying the check of whether the app is running outside macOS (it is not used there)
 - Telling a paused game, and a game in its first seconds, from a game in progress
 
@@ -57,22 +57,24 @@ The same players as E01: single-player skirmish on the Steam version of the game
 ## 5. Details and acceptance criteria (受入)
 
 ### US-1: `view` collects first
-* **Overview:** `view` does what `collect` does now (check the mod, collect the logs, build the reports of the collected games, rebuild the list), then what `view` does now (open the list). Progress goes to standard error so that standard output stays one line (E01 AC-4-3). Decisions: ADR-0006 DP-03, DP-04.
+* **Overview:** `view` does what `collect` does now (check the mod, collect the logs, build the reports of the games that have none, rebuild the list), then what `view` does now (open the list). A game has a report when both its page (`.html`) and its summary for the list (`.json`) are in `reports/`. Progress goes to standard error so that standard output stays one line (E01 AC-4-3). Decisions: ADR-0006 DP-03, DP-04, DP-05.
 * **Acceptance criteria:**
 
 | ID | Criterion | Judged by |
 | :--- | :--- | :--- |
-| AC-1-1 | `view` runs, in this order, the mod check, collecting, the build of each collected game's report, the rebuild of the list, and opening the list. | machine |
+| AC-1-1 | `view` runs, in this order, the mod check, collecting, the build of the report of each game that has none, the rebuild of the list, and opening the list. | machine |
 | AC-1-2 | `view --no-open` collects in the same way and skips only opening the list. No option skips collecting. | machine |
 | AC-1-3 | In `view`, the progress of collecting (for example `Collected: ...` and `No logs to collect`) goes to standard error, and standard output is one line: the path of the list. | machine |
+| AC-1-4 | After collecting, the report is built of every collected game (log and replay file in `logs/`) that has no report (page and summary both in `reports/`), not only of the games collected now. | machine |
+| AC-1-5 | A game whose report cannot be built gets one line, `Could not build the report of {log name}: ...`; the reports of the others are built and the list is opened. The game is tried again at the next run. | machine |
 
 ### US-2: `collect` stays as it is
-* **Overview:** `collect` keeps its steps and prints to standard output. It and `view` use the same collecting code. One point is widened: a log that starts in the middle of a game (written after a game was collected midway) is also taken, from its first header on (AC-2-3). Decisions: ADR-0006 DP-02, DP-06.
+* **Overview:** `collect` keeps its steps and prints to standard output. Its report building takes the form of US-1: it builds the reports that are missing and does not stop when one fails. It and `view` use the same collecting code. One point is widened: a log that starts in the middle of a game (written after a game was collected midway) is also taken, from its first header on (AC-2-3). Decisions: ADR-0006 DP-02, DP-06.
 * **Acceptance criteria:**
 
 | ID | Criterion | Judged by |
 | :--- | :--- | :--- |
-| AC-2-1 | `collect` checks the mod, collects the logs, builds the reports of the collected games and rebuilds the list, and prints its progress to standard output. | machine |
+| AC-2-1 | `collect` checks the mod, collects the logs, builds the reports of the games that have none (AC-1-4, AC-1-5) and rebuilds the list, and prints its progress to standard output. | machine |
 | AC-2-2 | `collect` and `view` call the same function for collecting. | machine |
 | AC-2-3 | A log without a header at the top is also treated as a log of this tool when complete records of this tool lead from the top to a plausible header. The games from the first header on are collected. The part before it is not collected: a line says so, and the original file is kept in `logs/raw/`. A file with no header, and a file of another script, stay out of scope. | machine |
 
@@ -112,6 +114,6 @@ The same players as E01: single-player skirmish on the Steam version of the game
 ---
 
 ## Notes
-* A failure of collecting inside `view` has no new handling; it stops in the same way as `collect` does today (ADR-0006 DP-05). Where the game's folder cannot be found, `view` now ends with an error instead of opening a past list.
+* A report that cannot be built does not stop `view` or `collect`; the failures of the mod check and of collecting, and a game's user folder that cannot be found, still stop them (ADR-0006 DP-05). Where the game's folder cannot be found, `view` now ends with an error instead of opening a past list.
 * While a game is paused, and for about 20 seconds after it starts (the recording script is scanning and has not begun to append), the files do not change, so the game is not seen as in progress. Collecting then moves the log to `logs/raw/`, and the rest of that game is written to a new file without the header. The rest of that game does not become a report; it stays in `logs/raw/`. Later games on the same map are written to the same file and are collected (not checked on a real machine). The READMEs tell the player not to run the commands then (ADR-0006, Consequences).
 * BR-9 in `docs/BRD.md` sets 2 commands as the target. After this work item 1 command is enough; the BRD itself is not changed.
