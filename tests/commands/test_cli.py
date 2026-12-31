@@ -297,9 +297,14 @@ NOTICE = 'Not collecting: the game is running. Run again after the game ends'
 
 @pytest.fixture
 def built(monkeypatch):
-    """Replace build() with a recorder; the paths it was called with are collected in the list."""
+    """Replace build() with a recorder that prints one line, as build() does; the paths it was called with are collected in the list."""
     calls = []
-    monkeypatch.setattr(cli, 'build', lambda log: calls.append(log))
+
+    def record(log):
+        calls.append(log)
+        print(f'built {log.name}')
+
+    monkeypatch.setattr(cli, 'build', record)
     return calls
 
 
@@ -314,10 +319,11 @@ def _one_game(user):
 
 
 def test_view_runs_its_steps_in_order(user, monkeypatch):
-    """QA02 AC-1-1: mod check, collecting, one build per collected log, the list, then the browser."""
+    """QA02 AC-1-1: running check, mod check, collecting, one build per collected log, the list, then the browser."""
     calls = []
     first, second = cli.LOGS / 'a.xsdat', cli.LOGS / 'b.xsdat'
     index = cli.OUT / 'index.html'
+    monkeypatch.setattr(cli, '_game_running', lambda: calls.append('running') or False)
     monkeypatch.setattr(cli, 'check_mod', lambda: calls.append('check_mod'))
     monkeypatch.setattr(cli, 'collect', lambda: calls.append('collect') or [first, second])
     monkeypatch.setattr(cli, 'build', lambda log: calls.append(f'build {log.name}'))
@@ -326,7 +332,24 @@ def test_view_runs_its_steps_in_order(user, monkeypatch):
 
     _run(monkeypatch, 'view')
 
-    assert calls == ['check_mod', 'collect', 'build a.xsdat', 'build b.xsdat', 'build_index', f'open {index.as_uri()}']
+    assert calls == ['running', 'check_mod', 'collect', 'build a.xsdat', 'build b.xsdat', 'build_index', f'open {index.as_uri()}']
+
+
+def test_view_stops_without_opening_the_list_when_collecting_fails(user, monkeypatch, mocker):
+    """QA02 AC-1-1: a failure of collecting is not caught; the list is neither rebuilt nor opened."""
+    opened = mocker.patch.object(cli.webbrowser, 'open')
+    rebuilt = mocker.patch.object(cli, 'build_index')
+
+    def fail():
+        raise SystemExit('game user folders not found')
+
+    monkeypatch.setattr(cli, 'collect', fail)
+
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, 'view')
+
+    rebuilt.assert_not_called()
+    opened.assert_not_called()
 
 
 def test_view_no_open_still_collects_and_builds(user, monkeypatch, mocker, built):
@@ -361,6 +384,7 @@ def test_view_prints_progress_to_stderr_and_only_the_path_to_stdout(user, monkey
     got = capsys.readouterr()
     assert got.out == f'{cli.OUT / "index.html"}\n'
     assert f'Collected: {FIRST}_Highland.xsdat' in got.err
+    assert f'built {FIRST}_Highland.xsdat' in got.err
 
 
 def test_view_reports_nothing_to_collect_on_stderr(user, monkeypatch, mocker, capsys, built):
@@ -404,10 +428,15 @@ def test_collect_does_nothing_while_the_game_is_running(user, monkeypatch, capsy
     """QA02 AC-3-1: the notice on standard output; no file moved, no report, no list."""
     _one_game(user)
     monkeypatch.setattr(cli, '_game_running', lambda: True)
+    mod_checked = []
+    monkeypatch.setattr(cli, 'check_mod', lambda: mod_checked.append(True))
 
     _run(monkeypatch, 'collect')
 
-    assert NOTICE in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert NOTICE in out
+    assert 'List:' not in out
+    assert mod_checked == []
     assert (user / 'profile/Highland.xsdat').is_file()
     assert not cli.LOGS.exists() or list(cli.LOGS.iterdir()) == []
     assert built == []
