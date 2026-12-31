@@ -38,7 +38,7 @@ The same players as E01: single-player skirmish on the Steam version of the game
 - Making `collect` collect only
 - An option to skip collecting
 - Skipping a failed game and carrying on
-- Verifying the check of whether the app is running on a real Windows machine (it is not used there)
+- Verifying the check of whether the app is running outside macOS (it is not used there)
 - Telling a paused game, and a game in its first seconds, from a game in progress
 
 ---
@@ -48,7 +48,7 @@ The same players as E01: single-player skirmish on the Steam version of the game
 | ID | User story | Priority |
 | :--- | :--- | :--- |
 | US-1 | As a player, I want `view` to collect new games before it opens the list, so that one command takes me from the end of a game to the report. | P0 |
-| US-2 | As a player, I want `collect` to stay as it is, so that what I know of it still holds. | P0 |
+| US-2 | As a player, I want `collect` to stay as it is, except that it also takes the games of a log whose start is missing, so that what I know of it still holds and no later game is lost. | P0 |
 | US-3 | As a player, I want nothing collected while a game is in progress, so that the game's folders are not changed during a game. | P0 |
 | US-4 | As a player, I want the documents to describe the new behaviour, so that I do not type two commands out of habit. | P1 |
 
@@ -67,13 +67,14 @@ The same players as E01: single-player skirmish on the Steam version of the game
 | AC-1-3 | In `view`, the progress of collecting (for example `Collected: ...` and `No logs to collect`) goes to standard error, and standard output is one line: the path of the list. | machine |
 
 ### US-2: `collect` stays as it is
-* **Overview:** `collect` keeps its steps and prints to standard output. It and `view` use the same collecting code. Decision: ADR-0006 DP-02.
+* **Overview:** `collect` keeps its steps and prints to standard output. It and `view` use the same collecting code. One point is widened: a log that starts in the middle of a game (written after a game was collected midway) is also taken, from its first header on (AC-2-3). Decisions: ADR-0006 DP-02, DP-06.
 * **Acceptance criteria:**
 
 | ID | Criterion | Judged by |
 | :--- | :--- | :--- |
 | AC-2-1 | `collect` checks the mod, collects the logs, builds the reports of the collected games and rebuilds the list, and prints its progress to standard output. | machine |
 | AC-2-2 | `collect` and `view` call the same function for collecting. | machine |
+| AC-2-3 | A log without a header at the top is also treated as a log of this tool when it starts with a tick record and has a header after complete records. The games from the first header on are collected. The part before it is not collected: a line says so, and the original file is kept in `logs/raw/`. A file with no header, and a file of another script, stay out of scope. | machine |
 
 ### US-3: Nothing is collected while a game is in progress
 * **Overview:** A game is in progress when the size or last write time of the tool's logs (`profile/*.xsdat`) or of the replay files (`savegame/*.aoe2record`) in the game's folder changes while they are watched for 5 seconds. The recording script appends every 3 seconds of game time during a game. All the logs are watched together. Decision: ADR-0006 DP-01.
@@ -83,8 +84,9 @@ The same players as E01: single-player skirmish on the Steam version of the game
 | :--- | :--- | :--- |
 | AC-3-1 | While a game is in progress, `collect` prints `Not collecting: a game is in progress. Run again after the game ends` and ends; no file is moved or copied, and no report or list is built. | machine |
 | AC-3-2 | While a game is in progress, `view` prints on standard error that it did not collect, rebuilds the list and opens it; with `--no-open` it prints the path instead of opening. | machine |
-| AC-3-3 | When the app is running and the game's folder has a log of this tool, the command prints `Checking whether a game is in progress` and watches the logs and the replay files for 5 seconds, with one dot per second. If nothing changes, collecting goes on; if something changes, the watching ends there and a game is in progress. | machine |
-| AC-3-4 | The first line the command prints says whether the app is running: `Age of Empires II is not running` or `Age of Empires II is running`. When the app is not running, or it is running and there is no log of this tool, the command goes on without watching. On Windows the check of whether the app is running is not used: this line is not printed, and the logs are always watched when there is one. | machine |
+| AC-3-3 | When the app is running (macOS) and the game's folder has a log of this tool, the command prints `Checking whether a game is in progress` and watches the logs and the replay files for 5 seconds, with one dot per second. If nothing changes, collecting goes on; if something changes, the watching ends there and a game is in progress. | machine |
+| AC-3-4 | On macOS the first line the command prints says whether the app is running: `Age of Empires II is not running` or `Age of Empires II is running`. When the app is not running, or it is running and there is no log of this tool, the command goes on without watching. Outside macOS the check of whether the app is running is not used: this line is not printed, and the logs are always watched when there is one. | machine |
+| AC-3-5 | When a watched file vanishes or cannot be read during the watching, a game is judged to be in progress (nothing is collected) and the command does not stop with an error. | machine |
 
 ### US-4: Documents
 * **Overview:** The usage and the command table in the READMEs and the description in the architecture document follow the new behaviour, in English and in Japanese.
@@ -98,8 +100,8 @@ The same players as E01: single-player skirmish on the Steam version of the game
 
 ## 6. Non-functional requirements
 * **Safety:** In the game's folders only the tool's own mod folder, its entry in the mod list and its own log files are written or moved (ADR-0005), and this is not done while a game is in progress (ADR-0006). Logs are never deleted (BR-13).
-* **Compatibility:** The same as E01. The check of whether the app is running is not verified on Windows, so it is not used there.
-* **Time:** When the app is running and there is a log, `view` and `collect` take 5 seconds.
+* **Compatibility:** The same as E01. The check of whether the app is running is verified only on macOS, so it is not used elsewhere.
+* **Time:** When there is a log and the app is running (always, outside macOS), `view` and `collect` take 5 seconds.
 
 ---
 
@@ -111,5 +113,5 @@ The same players as E01: single-player skirmish on the Steam version of the game
 
 ## Notes
 * A failure of collecting inside `view` has no new handling; it stops in the same way as `collect` does today (ADR-0006 DP-05). Where the game's folder cannot be found, `view` now ends with an error instead of opening a past list.
-* While a game is paused, and for about 20 seconds after it starts (the recording script is scanning and has not begun to append), the files do not change, so the game is not seen as in progress. Collecting then moves the log to `logs/raw/`, and the rest of that game is written to a file without the header, which is not collected (not checked on a real machine). The READMEs tell the player not to run the commands then (ADR-0006, Consequences).
+* While a game is paused, and for about 20 seconds after it starts (the recording script is scanning and has not begun to append), the files do not change, so the game is not seen as in progress. Collecting then moves the log to `logs/raw/`, and the rest of that game is written to a new file without the header. The rest of that game does not become a report; it stays in `logs/raw/`. Later games on the same map are written to the same file and are collected (not checked on a real machine). The READMEs tell the player not to run the commands then (ADR-0006, Consequences).
 * BR-9 in `docs/BRD.md` sets 2 commands as the target. After this work item 1 command is enough; the BRD itself is not changed.

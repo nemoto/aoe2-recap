@@ -110,7 +110,7 @@ sequenceDiagram
     cli->>Player: open reports/index.html in the browser
 ```
 
-`aoe2-recap collect` runs the same steps without opening the browser. While a game is in progress neither command collects: `collect` ends there, and `view` goes straight to writing `index.html` and opening it (ADR-0006). A game is in progress when the size or last write time of the tool's logs or of the replay files in the game's folder changes during a 5-second watch. The watch is done only when the app is running and there is a log.
+`aoe2-recap collect` runs the same steps without opening the browser. While a game is in progress neither command collects: `collect` ends there, and `view` goes straight to writing `index.html` and opening it (ADR-0006). A game is in progress when the size or last write time of the tool's logs or of the replay files in the game's folder changes during a 5-second watch. The watch is done when there is a log; on macOS, also only when the app is running.
 
 ### Data
 

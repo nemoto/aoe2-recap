@@ -23,9 +23,9 @@ The app often stays open after a game while the user reads the report, so whethe
 * **Not chosen:** The most common use is to read the report with the app still open after a game, and nothing could be collected then.
 
 #### Option B: Watch the logs and the replay files for 5 seconds, and do not collect if one changes
-* **Overview:** When the app is running and there is a log of this tool in the game's folder, the size and last write time of the logs (`profile/*.xsdat`) and the replay files (`savegame/*.aoe2record`) are watched for 5 seconds, one dot per second. If anything changes, a game is in progress: `collect` prints that nothing was collected and ends, and `view` prints the same, then rebuilds the list and opens it. If nothing changes in 5 seconds, collecting goes on. When the app is not running, or there is no log to check, collecting goes on without watching.
+* **Overview:** When there is a log of this tool in the game's folder (and, on macOS, the app is running), the size and last write time of the logs (`profile/*.xsdat`) and the replay files (`savegame/*.aoe2record`) are watched for 5 seconds, one dot per second. If anything changes, or a watched file vanishes or cannot be read, a game is in progress: `collect` prints that nothing was collected and ends, and `view` prints the same, then rebuilds the list and opens it. If nothing changes in 5 seconds, collecting goes on. When the app is not running (macOS), or there is no log to check, collecting goes on without watching.
 * **Pros:** A game that has ended is collected even when the app is open. The recording script appends every 3 seconds of game time, so 5 seconds is enough to see a game in progress.
-* **Cons:** It takes 5 seconds when the app is running and there is a log. A paused game and the first seconds of a game do not change the files, so they are not seen as in progress.
+* **Cons:** It takes 5 seconds when there is a log and the app is running (always, outside macOS). A paused game and the first seconds of a game do not change the files, so they are not seen as in progress.
 
 #### Option C: No protection
 * **Not chosen:** It accepts a possible split record for a game with no way to recover it.
@@ -77,6 +77,20 @@ The app often stays open after a game while the user reads the report, so whethe
 * **Pros:** The collecting part is unchanged.
 * **Cons:** The list is not opened when collecting fails.
 
+### DP-06: Logs that start in the middle of a game (a file written after a game was collected midway)
+**Chosen: C**
+
+#### Option A: Do nothing; only make the README and this ADR accurate
+* **Not chosen:** The file without a header at the top is left out of collecting as a whole, so later games on the same map are silently no longer collected.
+
+#### Option B: Only print a notice when a log cannot be collected
+* **Not chosen:** The user would notice, but the games would still not be collected.
+
+#### Option C: Collect the games from the first header on
+* **Overview:** A file that starts with a tick record and has a plausible header (version 1 to 100, 1 to 8 players) after complete records is treated as a log of this tool. The games from the first header on are collected as usual. The part before it (the rest of the game that was cut) does not become a report and stays in `logs/raw/` with the original file. `collect` prints `{file name} starts in the middle of a game. That part is not collected; it is kept in logs/raw/`. A file with no header anywhere is left in the game's folder, as before.
+* **Pros:** Later games on the same map are collected. Nothing is deleted.
+* **Cons:** The rule of "starts with this tool's header" of ADR-0005 is widened.
+
 ---
 
 ## 3. Decision (決定)
@@ -86,19 +100,21 @@ The app often stays open after a game while the user reads the report, so whethe
 - [DP-03] Where `view` prints its progress / 結果: 選択(A) / 根拠: With one line on standard output, `view --no-open` still only prints the path (E01 AC-4-3).
 - [DP-04] Collecting with `view --no-open` / 結果: 選択(A) / 根拠: `--no-open` only skips opening, so "view always collects" has no exception.
 - [DP-05] When collecting fails inside `view` / 結果: 選択(B) / 根拠: The collecting part is not changed, so no new handling is added.
+- [DP-06] Logs that start in the middle of a game / 結果: 選択(C) / 根拠: A file without a header at the top would be left out as a whole, and later games on the same map would silently stop being collected; collecting from the first header on loses nothing.
 
-1. While a game is in progress, nothing is collected. A game is in progress when the logs of this tool in the game's folder or the replay files change while they are watched for 5 seconds (one dot per second). The watching is done only when the app is running and there is a log; otherwise a line says that the game is not running, or that it is running but there is no log to check, and collecting goes on. On Windows the running check is not used, and logs are always watched. When a game is in progress, `collect` prints that it did not collect and does nothing else. `view` prints that it did not collect, then rebuilds the list and opens it.
+1. While a game is in progress, nothing is collected. A game is in progress when the logs of this tool in the game's folder or the replay files change while they are watched for 5 seconds (one dot per second), or when a watched file vanishes or cannot be read. The watching is done only when there is a log. On macOS the first line says whether the app is running (`Age of Empires II is running` / `Age of Empires II is not running`), and the watching is done only when it is running. Outside macOS the running check is not verified, so it is not used and not printed, and logs are always watched. When a game is in progress, `collect` prints that it did not collect and does nothing else. `view` prints that it did not collect, then rebuilds the list and opens it.
 2. `collect` stays as it is: collect, build the reports of the collected games, rebuild the list. `view` does what `collect` does now, then what `view` does now. Both use the same collecting code. In `view` the list is rebuilt once, and the closing line of `collect` (`List: ... (open it with: aoe2-recap view)`) is not printed.
 3. In `view`, progress of collecting goes to standard error and standard output stays one line, the path of the list. The `collect` command keeps printing to standard output.
 4. `view --no-open` also collects. It skips only opening the list. No option skips collecting.
 5. No new handling is added for a failure of collecting inside `view`. It stops in the same way as `collect` does today.
+6. A file in the game's folder also counts as a log of this tool when it starts with a tick record and, after complete records, has a plausible header (version 1 to 100, 1 to 8 players). The games from the first header on are collected as usual. The part before the first header is not collected; the original file is kept in `logs/raw/`, and `collect` prints `{file name} starts in the middle of a game. That part is not collected; it is kept in logs/raw/`. A file with no header anywhere has no game to collect and is left in the game's folder.
 
-This adds one rule to the ownership rules of ADR-0005: collecting is not done while a game is in progress. It does not overturn ADR-0005.
+This adds one rule to the ownership rules of ADR-0005: collecting is not done while a game is in progress. It also widens rule 3 of ADR-0005 ("`collect` handles only the `.xsdat` files that start with a record of this tool's header") to the files of decision 6. It does not overturn ADR-0005.
 
 ---
 
 ## 5. Consequences (結果)
 
 * **Positive:** The steps after a game become one command. The rule of not touching the game's folders while a game is in progress now covers collecting, not only `uninstall`.
-* **Accepted costs:** Where the game's folder cannot be found, `view` used to open a past list; after this change it ends with an error. While a game is paused, and for about 20 seconds after it starts (the recording script is scanning and has not begun to append), the files do not change, so the game is not seen as in progress. Collecting then moves the log to `logs/raw/`, and the rest of that game is written to a file without the header, which is not collected (not checked on a real machine). The README tells the user not to run the commands then. When the app is running and there is a log, `view` and `collect` take 5 seconds. All the logs are watched together, so one change in any of them stops collecting. The running check (`_game_running`) is unverified on Windows, so it is not used there and the logs are always watched when there is one. `view --no-open` and `collect` become almost the same. Whether moving the log during a game really splits the record has not been checked on a real machine.
+* **Accepted costs:** Where the game's folder cannot be found, `view` used to open a past list; after this change it ends with an error. While a game is paused, and for about 20 seconds after it starts (the recording script is scanning and has not begun to append), the files do not change, so the game is not seen as in progress. Collecting then moves the log to `logs/raw/`, and the rest of that game is written to a new file without the header. The rest of that game does not become a report; it stays in `logs/raw/`. Later games on the same map are written to the same file and are collected (not checked on a real machine). The README tells the user not to run the commands then. When there is a log and the app is running, `view` and `collect` take 5 seconds. All the logs are watched together, so one change in any of them stops collecting. The running check (`_game_running`) is verified only on macOS, so outside macOS it is not used and not printed, and the logs are always watched when there is one. `view --no-open` and `collect` become almost the same. Whether moving the log during a game really splits the record has not been checked on a real machine.
 * **Affected parts:** `src/aoe2_recap/cli.py` (`main`, `collect`), `tests/commands/test_cli.py`, `README.md` and `README_ja.md`, `docs/architecture.md`, BR-9 in `docs/BRD.md` (its target of 2 commands is now met with 1; the BRD itself is not changed).

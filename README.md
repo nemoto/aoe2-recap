@@ -75,7 +75,7 @@ Things to know:
 - If the chat shows `A2LOG: NOT recording (map picked by Random)`, the map was picked with "Random" and this game is not recorded.
 - The Data Mod setting sometimes goes back to the default after the game is restarted. Check it before starting a game.
 - You can play several games and then run `view` once. It collects them all.
-- While a game is in progress, nothing is collected. When the app is running, `view` takes 5 seconds to check whether a game is in progress. If one is, it says so and opens the list of the games collected so far. Run it again after the game has ended.
+- While a game is in progress, nothing is collected. When the app is running and there are logs to collect, `view` takes 5 seconds to check whether a game is in progress. If one is, it says so and opens the list of the games collected so far. Run it again after the game has ended.
 - Do not run `view` or `collect` while a game is paused, or just after it starts (before `A2LOG: recording` appears in the chat). The rest of that game would not be recorded.
 - For a game that should count toward achievements, set Data Mod back to the default.
 
