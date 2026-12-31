@@ -619,21 +619,21 @@ def test_a_file_that_vanishes_while_watched_means_a_game_is_in_progress(user, mo
     assert built == []
 
 
-def test_a_file_that_cannot_be_read_while_watched_means_a_game_is_in_progress(user, monkeypatch, capsys, built):
-    """QA02 AC-3-5: an error from the file system while looking at the folder is taken as a game in progress."""
+def test_a_file_that_stays_unreadable_does_not_block_collecting(user, monkeypatch, capsys, built):
+    """QA02 AC-3-5: a file that cannot be read before and after is no change, so the logs are collected."""
     _one_game(user)
+    (user / 'savegame' / 'gone.aoe2record').symlink_to(user / 'savegame' / 'nowhere')
+    _idle(monkeypatch)
 
-    def unreadable(path):
-        raise PermissionError(path)
+    _run(monkeypatch, 'collect')
 
-    monkeypatch.setattr(cli, '_game_running', lambda: True)
-    monkeypatch.setattr(cli, 'is_our_log', unreadable)
-
-    assert cli.game_in_progress() is True
-    assert NOTICE not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert NOTICE not in out
+    assert f'Collected: {FIRST}_Highland.xsdat' in out
 
 
 TAIL = [1, 90000, 0, 1, 93000, 0]  # what the script goes on writing after the start of a game was collected
+SCAN_TAIL = [7 * 16 + 3, 1, 70, 900, 40, 40, 0, 25, 0, 1, 21000, 1]  # the same during the scan: it starts with a NEW record
 
 
 def test_collect_takes_the_games_after_a_log_that_starts_in_the_middle(user, capsys):
@@ -650,6 +650,16 @@ def test_collect_takes_the_games_after_a_log_that_starts_in_the_middle(user, cap
     assert [logfile.read_ints(f) for f in kept] == [TAIL + GAME_ONE]
 
 
+def test_collect_takes_the_games_after_a_log_cut_during_the_scan(user):
+    """QA02 AC-2-3: the part before the header may start with any record of ours, not only a tick."""
+    _replay(user, FIRST)
+    logfile.write_ints(user / 'profile/Highland.xsdat', SCAN_TAIL + GAME_ONE)
+
+    done = cli.collect()
+
+    assert [logfile.read_ints(f) for f in done] == [GAME_ONE]
+
+
 def test_collect_leaves_a_log_that_is_only_the_rest_of_a_game(user, capsys):
     """QA02 AC-2-3: with no header anywhere there is no game to collect, so the file stays where it is."""
     logfile.write_ints(user / 'profile/Highland.xsdat', TAIL)
@@ -659,9 +669,10 @@ def test_collect_leaves_a_log_that_is_only_the_rest_of_a_game(user, capsys):
     assert 'No logs to collect' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('ints', [[1, 5, 0, 7, 7, 7], [1, 5, 0, 0, 999, 2, 1, 1], [1, 5]])
-def test_is_our_log_refuses_other_files_that_start_like_a_tick(tmp_path, ints):
-    """QA02 AC-2-3: a tick at the top is not enough; a plausible header must follow after complete records."""
+@pytest.mark.parametrize('ints', [[1, 5, 0, 7, 7, 7], [1, 5, 0, 0, 999, 2, 120, 120], [1, 5], [1, 40, 2, 0, 3, 2, 0, 0],
+                                  [1, 40, 2, 0, 3, 2, 120], [12, 0, 4, 2, 120, 120]])
+def test_is_our_log_refuses_other_files_without_a_header_at_the_top(tmp_path, ints):
+    """QA02 AC-2-3: complete records of ours must lead to a header with a plausible version, player count and map size."""
     path = tmp_path / 'x.xsdat'
     logfile.write_ints(path, ints)
 

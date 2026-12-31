@@ -112,20 +112,21 @@ def is_our_log(path):
     """Whether a file is a log written by this tool's script (starts with a header word; version and player count look plausible).
 
     A file the script went on writing after its start was collected has no header at the top (ADR-0006).
-    It counts as ours when it starts with a tick record and a header follows after complete records.
+    It counts as ours when complete records lead from the top to a header whose map size is plausible too.
     """
     with open(path, 'rb') as f:
         head = f.read(12)
     if len(head) < 12:
         return False
     kind, version, players = struct.unpack('<3i', head)
-    if kind == logfile.TICK:
+    if kind != 0:
         ints = logfile.read_ints(path)
         at = logfile.first_header(ints)
-        if at is None or at + 2 >= len(ints):
+        if at is None:
             return False
-        kind, version, players = ints[at:at + 3]
-    return kind == 0 and 1 <= version <= 100 and 1 <= players <= 8
+        version, players, width, height = ints[at + 1:at + 5]
+        return 1 <= version <= 100 and 1 <= players <= 8 and 1 <= width <= 1024 and 1 <= height <= 1024
+    return 1 <= version <= 100 and 1 <= players <= 8
 
 
 def record_map(path):
@@ -284,21 +285,26 @@ MAC = sys.platform == 'darwin'  # the only system where the running check (_game
 
 
 def _watched_state():
-    """Size and last write of our logs and of the replay files in the game folder. Empty when there is no log of ours.
+    """Size and last write of our logs and of the replay files in the game folder. None when there is no log of ours.
 
-    None when a file vanishes or cannot be read while it is looked at: something is working on the folder.
+    A file that cannot be read is left out, so one that stays unreadable is no change and one that vanishes is.
     """
-    try:
-        logs = [f for f in (user_dir() / 'profile').glob('*.xsdat') if is_our_log(f)]
-        if not logs:
-            return {}
-        state = {}
-        for f in [*logs, *(user_dir() / 'savegame').glob('*.aoe2record')]:
+    state, logs = {}, 0
+    for f in sorted((user_dir() / 'profile').glob('*.xsdat')):
+        try:
+            if is_our_log(f):
+                st = f.stat()
+                state[f.name] = (st.st_size, st.st_mtime_ns)
+                logs += 1
+        except OSError:
+            pass
+    for f in sorted((user_dir() / 'savegame').glob('*.aoe2record')):
+        try:
             st = f.stat()
             state[f.name] = (st.st_size, st.st_mtime_ns)
-        return state
-    except OSError:
-        return None
+        except OSError:
+            pass
+    return state if logs else None
 
 
 def game_in_progress():
@@ -307,7 +313,7 @@ def game_in_progress():
     On macOS the first line printed says whether the app is running, and the watching is skipped, with False,
     when it is not. On other systems the running check is not verified, so it is neither printed nor relied on.
     The watching is also skipped, with False, when there is no log to collect.
-    A file that vanishes or cannot be read while watched counts as a change.
+    A file that vanishes while watched counts as a change.
     A paused game writes nothing, so it is not seen as in progress.
     """
     if MAC:
@@ -316,21 +322,17 @@ def game_in_progress():
             return False
         print('Age of Empires II is running')
     before = _watched_state()
-    if before == {}:
+    if before is None:
         return False
     print('Checking whether a game is in progress', end='', flush=True)
     for _ in range(CHECK_SECONDS):
-        if before is None:
-            break
         time.sleep(1)
         print('.', end='', flush=True)
         if _watched_state() != before:
-            break
-    else:
-        print()
-        return False
+            print()
+            return True
     print()
-    return True
+    return False
 
 
 def collect_and_build():
