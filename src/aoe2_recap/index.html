@@ -3,16 +3,17 @@
 <style>
   body { margin:0; background:#14161a; color:#e6e8eb; font:14px/1.5 -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
   header { padding:14px 20px; border-bottom:1px solid #2e333c; } h1 { font-size:18px; margin:0; }
-  main { padding:16px 20px; } table { border-collapse:collapse; width:100%; table-layout:fixed; }
+  main { padding:16px 20px; overflow-x:auto; } table { border-collapse:collapse; width:100%; min-width:1220px; table-layout:fixed; }
   th { text-align:left; color:#9aa3ae; font-weight:600; font-size:12px; padding:6px 10px; border-bottom:1px solid #2e333c; }
-  td { padding:8px 10px; border-bottom:1px solid #23272e; vertical-align:top; }
+  td { padding:8px 10px; border-bottom:1px solid #23272e; vertical-align:top; overflow-wrap:anywhere; }
   tr.game { cursor:pointer; } tr.game:hover { background:#1d2026; }
   a { color:#7cb1ff; text-decoration:none; } .dim { color:#9aa3ae; font-size:12px; } .n { text-align:right; }
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } .out { text-decoration:line-through; color:#9aa3ae; }
   select, button { background:#2a2f38; color:#e6e8eb; border:1px solid #2e333c; border-radius:6px; padding:4px 10px; font:inherit; }
   button { padding:1px 8px; font-size:12px; cursor:pointer; } button.in { margin-top:3px; padding:0 6px; font-size:11px; color:#9aa3ae; } .tools { float:right; } .tools label { margin-left:18px; }
   td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { padding-right:14px; } td.grp .dim { white-space:normal; }
-  /* Fixed widths: opening and closing a group must not move the columns. The players take what is left */
+  /* Fixed widths: opening and closing a group must not move the columns. The players take what is left;
+     in a narrow window the list scrolls sideways, so that the players keep some room */
   th { box-sizing:border-box; } th.g { width:144px; } th.w1 { width:72px; } th.w2 { width:150px; } th.w3 { width:140px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
   tr.hid td:not(.grp) { opacity:.45; }
 </style></head><body>
