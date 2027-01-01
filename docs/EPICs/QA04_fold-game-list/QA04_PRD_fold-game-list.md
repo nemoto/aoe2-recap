@@ -38,7 +38,7 @@ The same players as E01.
 
 ### 3.2 Out of scope
 - Deleting a report or a log
-- Remembering which groups are open
+- Remembering which groups are open beyond the tab
 - Sharing the hidden games between browsers or machines
 - Sorting and filtering (by map, result, player)
 - The report page of a game
@@ -65,9 +65,9 @@ The same players as E01.
 | :--- | :--- | :--- |
 | AC-1-1 | Games are listed newest first under their year, month and day. The label of a group is on the first row of the group only. A game whose start is not a date is listed under a group labelled `?`. | machine |
 | AC-1-2 | When the page is loaded, the year, month and day of the newest game that is not hidden are open and every other group is closed. A list without games is drawn without an error. | machine |
-| AC-1-3 | A click on the label of a group, or on the count of a closed group, opens a closed group and closes an open one. An open group is marked `▲`, a closed one `△`. Opening a group does not open the groups inside it. | machine (the click itself: human) |
+| AC-1-3 | A click on the label of a group, or on the count of a closed group, opens a closed group and closes an open one. An open group is marked `▲`, a closed one `△`. Opening a group does not open the groups inside it, and closing a group closes the groups inside it. | machine (the click itself: human) |
 | AC-1-4 | A closed group takes one row: the labels down to its level (a closed month: year and month; a closed day: year, month and day; the labels above it only when the row is the first of those groups) and, at the right end, the count of the games in it, as `3 games (1 won, 2 lost)` (Japanese: `3戦 (1勝2敗)`). Games without a result are counted as a third part (`1 no result`, `1不明`); a part that is 0 is left out. An open group shows the same count under its label. | machine |
-| AC-1-5 | Which groups are open is not kept: nothing is written when a group is opened or closed, so a page loaded again is as in AC-1-2. Changing the language keeps the open groups. | machine |
+| AC-1-5 | Which groups are open is kept for the tab only (session storage, key `aoe2-recap-open`, with the page name of the newest game), so that coming back from a report finds the list as it was. A new tab or window is as in AC-1-2, and so is the same tab when the newest game of the list has changed or the kept value cannot be read. Changing the language keeps the open groups. | machine |
 | AC-1-6 | A row of a game shows what it showed before and opens the report of that game when clicked (outside the year, month and day cells and the hide button). | machine (the click itself: human) |
 
 ### US-2: Hide games
@@ -78,8 +78,8 @@ The same players as E01.
 | :--- | :--- | :--- |
 | AC-2-1 | A hidden game is not shown and is not counted in the counts of its groups. | machine |
 | AC-2-2 | A group whose games are all hidden is not shown. | machine |
-| AC-2-3 | With the switch on, hidden games are shown and counted, marked (dimmed), and their button shows them again. A game shown again is listed as before, with the switch off too. | machine |
-| AC-2-4 | The hidden games are kept by the browser (local storage, key `aoe2-recap-hidden`, a JSON list of the page names of the games), so they stay hidden when the page is loaded again and after `aoe2-recap rebuild`. A kept value that is not a list of names hides nothing. No file of the tool is written when a game is hidden. | machine |
+| AC-2-3 | With the switch on, hidden games are shown and counted, marked (dimmed), and their button shows them again. A game shown again is listed as before, with the switch off too. The tick of the switch always shows what the list does. | machine |
+| AC-2-4 | The hidden games are kept by the browser (local storage, key `aoe2-recap-hidden`, a JSON list of the page names of the games), so they stay hidden when the page is loaded again and after `aoe2-recap rebuild`. A kept value that is not a list of names hides nothing. A game hidden in another tab of the same browser stays hidden when a game is hidden in this one. No file of the tool is written when a game is hidden. | machine |
 | AC-2-5 | The groups open at first (AC-1-2) are those of the newest game that is not hidden. | machine |
 | AC-2-6 | The line under the list gives the number of games shown and, when there are any, the number of hidden games; the switch carries the number of hidden games. | machine |
 

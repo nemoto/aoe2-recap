@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason='Node.js is not installed')
 
 RUNNER = r"""
 const fs = require('fs'), vm = require('vm');
-const [page, lang, storage, expr] = process.argv.slice(2);
+const [page, lang, storage, session, expr] = process.argv.slice(2);
 const html = fs.readFileSync(page, 'utf8');
 const src = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
 const els = {};
@@ -25,11 +25,9 @@ globalThis.document = {
   title: '', documentElement: { lang: '' }, querySelectorAll: () => [],
   getElementById: id => els[id] ??= { id, innerHTML: '', textContent: '', value: '', checked: false, dataset: {} },
 };
-globalThis.localStorage = {
-  data: JSON.parse(storage),
-  getItem(k) { return k in this.data ? this.data[k] : null; },
-  setItem(k, v) { this.data[k] = String(v); },
-};
+const store = data => ({ data, getItem(k) { return k in this.data ? this.data[k] : null; }, setItem(k, v) { this.data[k] = String(v); } });
+globalThis.localStorage = store(JSON.parse(storage));
+globalThis.sessionStorage = store(JSON.parse(session));
 globalThis.location = { hash: '#lang=' + lang, href: '' };
 globalThis.history = { replaceState() {} };
 globalThis.TABLE = () => els.games.innerHTML;
@@ -56,14 +54,17 @@ NEWEST, SECOND, EVE = GAMES[0]['page'], GAMES[1]['page'], GAMES[2]['page']
 
 @pytest.fixture
 def page(tmp_path):
-    """Run an expression in the built list page: page(expr, games, lang, storage). Returns its value."""
+    """Run an expression in the built list page: page(expr, games, lang, storage, session). Returns its value.
+
+    storage is what the browser keeps (local storage), session what it keeps for the tab (session storage).
+    """
     runner = tmp_path / 'runner.js'
     runner.write_text(RUNNER, encoding='utf-8')
 
-    def run(expr, games=GAMES, lang='en', storage=None):
+    def run(expr, games=GAMES, lang='en', storage=None, session=None):
         html = tmp_path / 'index.html'
         html.write_text(cli._page('index.html', games), encoding='utf-8')
-        got = subprocess.run([NODE, str(runner), str(html), lang, json.dumps(storage or {}), expr],
+        got = subprocess.run([NODE, str(runner), str(html), lang, json.dumps(storage or {}), json.dumps(session or {}), expr],
                              capture_output=True, text=True, encoding='utf-8')
         assert got.returncode == 0, got.stderr
         return json.loads(got.stdout)
@@ -108,11 +109,35 @@ def test_a_click_on_an_open_group_closes_it(page):
     assert rows[1:] == ['2027 ▲ 2 games (1 won, 1 lost)|01 △|2 games (1 won, 1 lost)', '2026 △|3 games (1 won, 1 lost, 1 no result)']
 
 
-def test_open_groups_are_not_kept_by_the_browser(page):
-    """QA04 AC-1-5: opening and closing writes nothing, so a reload shows the newest day again."""
-    kept = page("toggleGroup('2026'), toggleGroup('2027'), localStorage.data")
+def test_closing_a_group_closes_the_groups_inside_it(page):
+    """QA04 AC-1-3: a year closed and opened again shows its months closed."""
+    rows = page("toggleGroup('2027'), toggleGroup('2027'), ROWS()")
+
+    assert rows[1] == '2027 ▲ 2 games (1 won, 1 lost)|01 △|2 games (1 won, 1 lost)'
+
+
+def test_open_groups_are_kept_for_the_tab_only(page):
+    """QA04 AC-1-5: the open groups go to the storage of the tab with the newest game, and nothing is kept for later visits."""
+    kept, session = page("toggleGroup('2026'), toggleGroup('2027'), [localStorage.data, sessionStorage.data]")
 
     assert kept == {}
+    assert json.loads(session['aoe2-recap-open']) == {'newest': NEWEST, 'open': ['2026']}
+
+
+def test_coming_back_in_the_same_tab_finds_the_groups_as_they_were(page):
+    """QA04 AC-1-5: a page loaded with the groups kept for the tab opens those, not the newest day."""
+    rows = page('ROWS()', session={'aoe2-recap-open': json.dumps({'newest': NEWEST, 'open': ['2026', '2026-11']})})
+
+    assert rows[1:] == ['2027 △|2 games (1 won, 1 lost)', '2026 ▲ 3 games (1 won, 1 lost, 1 no result)|12 △|2 games (1 won, 1 no result)',
+                        '|11 ▲ 1 game (1 lost)|02 △|1 game (1 lost)']
+
+
+@pytest.mark.parametrize('kept', [json.dumps({'newest': 'older.html', 'open': ['2026']}), 'not json', '[]', json.dumps({'newest': NEWEST})])
+def test_groups_kept_for_another_list_or_broken_are_not_used(page, kept):
+    """QA04 AC-1-5: when the newest game has changed, or the kept value is broken, the newest day is open."""
+    rows = page('ROWS()', session={'aoe2-recap-open': kept})
+
+    assert rows[1].startswith('2027 ▲ 2 games (1 won, 1 lost)|01 ▲') and rows[3] == '2026 △|3 games (1 won, 1 lost, 1 no result)'
 
 
 def test_changing_the_language_keeps_the_open_groups(page):
@@ -174,6 +199,21 @@ def test_hidden_games_are_kept_by_the_browser(page):
     kept = page(f"hideGame('{SECOND}', true), hideGame('{EVE}', true), hideGame('{SECOND}', false), localStorage.data")
 
     assert kept == {'aoe2-recap-hidden': json.dumps([EVE])}
+
+
+def test_hiding_keeps_the_games_hidden_in_another_tab(page):
+    """QA04 AC-2-4: a name written by another tab after this page was loaded is not lost."""
+    kept = page(f"localStorage.data['aoe2-recap-hidden'] = JSON.stringify(['{EVE}']), hideGame('{SECOND}', true), localStorage.data")
+
+    assert json.loads(kept['aoe2-recap-hidden']) == [EVE, SECOND]
+
+
+def test_the_switch_shows_what_the_list_does(page):
+    """QA04 AC-2-3: the tick follows the state of the list, also when the browser brought back an old tick."""
+    ticks = page("[document.getElementById('show-hidden').checked = true, render(), document.getElementById('show-hidden').checked, "
+                 "showHidden(true), document.getElementById('show-hidden').checked]")
+
+    assert [ticks[2], ticks[4]] == [False, True]
 
 
 def test_hidden_games_kept_by_the_browser_are_hidden_at_the_next_visit(page):

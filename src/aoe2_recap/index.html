@@ -14,16 +14,17 @@
   td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { width:1%; padding-right:22px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
   tr.hid td:not(.grp) { opacity:.45; }
 </style></head><body>
-<header><span class="tools dim"><label><input type="checkbox" id="show-hidden"> <span data-i18n="i_show_hidden"></span> <span id="hidden-count"></span></label>
+<header><span class="tools dim"><label><input type="checkbox" id="show-hidden" autocomplete="off"> <span data-i18n="i_show_hidden"></span> <span id="hidden-count"></span></label>
 <label><span data-i18n="language"></span> <select id="lang"></select></label></span><h1 data-i18n="index_title"></h1></header>
 <main><table id="games"></table><p class="dim" id="foot"></p></main>
 <script>
 /*L10N*/
 const GAMES = /*DATA*/[];
 // Each game carries the names of its map and civilizations per language; the rest are keys of the language file.
-// Hidden games are kept by the browser under HIDDEN_KEY (the names of their pages). Which groups are open is not kept:
-// a page that is loaded again shows the newest day.
-const HIDDEN_KEY = 'aoe2-recap-hidden', COLUMNS = 9;
+// Hidden games are kept by the browser under HIDDEN_KEY (the names of their pages). The open groups are kept under OPEN_KEY
+// for the tab only, so that coming back from a report finds the list as it was; a new tab, or a list with a newer game,
+// shows the newest day.
+const HIDDEN_KEY = 'aoe2-recap-hidden', OPEN_KEY = 'aoe2-recap-open', COLUMNS = 9;
 function readHidden() {
   try { const v = JSON.parse(localStorage.getItem(HIDDEN_KEY)); return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []); }
   catch (e) { return new Set(); }
@@ -62,7 +63,15 @@ function listRows(games, hidden, showAll, open) {
   }
   return rows;
 }
-let HIDDEN = readHidden(), SHOW_HIDDEN = false, OPEN = openNewest(GAMES, HIDDEN);
+// The open groups kept for this tab, when they were kept for a list with the same newest game
+function readOpen(games, hidden) {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(OPEN_KEY));
+    if (v && games.length && v.newest === games[0].page && Array.isArray(v.open)) return new Set(v.open.filter(x => typeof x === 'string'));
+  } catch (e) {}
+  return openNewest(games, hidden);
+}
+let HIDDEN = readHidden(), SHOW_HIDDEN = false, OPEN = readOpen(GAMES, HIDDEN);
 function render() {
   document.title = T('index_title');
   const th = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}>${key ? esc(T(key)) : ''}</th>`;
@@ -82,9 +91,17 @@ function render() {
   const hidden = GAMES.filter(g => HIDDEN.has(g.page)).length;
   document.getElementById('foot').textContent = T('i_foot', { n: GAMES.length - (SHOW_HIDDEN ? 0 : hidden) }) + (hidden ? T('i_foot_hidden', { n: hidden }) : '');
   document.getElementById('hidden-count').textContent = hidden ? `(${hidden})` : '';
+  document.getElementById('show-hidden').checked = SHOW_HIDDEN;  // the browser may bring back an old tick
 }
-function toggleGroup(key) { if (!OPEN.delete(key)) OPEN.add(key); render(); }
+// Open a closed group, or close an open one together with the groups inside it
+function toggleGroup(key) {
+  if (OPEN.has(key)) { for (const k of [...OPEN]) if (k === key || k.startsWith(key + '-')) OPEN.delete(k); }
+  else OPEN.add(key);
+  try { sessionStorage.setItem(OPEN_KEY, JSON.stringify({ newest: GAMES.length ? GAMES[0].page : null, open: [...OPEN] })); } catch (e) {}
+  render();
+}
 function hideGame(page, on) {
+  HIDDEN = readHidden();  // another tab may have hidden games since this page was loaded
   if (on) HIDDEN.add(page); else HIDDEN.delete(page);
   try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...HIDDEN])); } catch (e) {}
   render();
