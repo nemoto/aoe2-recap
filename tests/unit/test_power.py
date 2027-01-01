@@ -194,6 +194,16 @@ def test_production_belongs_to_the_owner_of_the_building():
     assert (got['mil']['1'][0], got['mil']['2'][0], got['civ']['2'][0]) == (0, 1, 1)
 
 
+def test_a_defeated_player_has_no_stock_and_no_production_from_the_defeat_on():
+    """QA06 AC-1-3, AC-1-4, AC-1-5: the log keeps the resources a defeated player had left; they are no power."""
+    plog = {1: [_record(0, food=500, gold=500)]}
+    got = power.measure([], [_building('Barracks'), _building('Town Center')], plog, {1, 2}, MIN, NAMES, {1: 30_000})
+
+    assert (got['stock']['1'], got['mil']['1'], got['civ']['1']) == ([1000, 0, 0], [1, 0, 0], [1, 0, 0])
+    at_the_end = power.measure([], [], plog, {1, 2}, MIN, NAMES, {1: MIN + 2_000})
+    assert at_the_end['stock']['1'] == [1000, 1000, 0]  # the defeat that ends the game, noted after the last record
+
+
 def test_offense_is_the_kills_and_razings_of_the_last_five_minutes():
     """QA06 AC-1-6: what was done more than 5 minutes ago no longer counts."""
     plog = {1: [_record(0), _record(MIN, kills=4, razings=1), _record(3 * MIN, kills=6, razings=1)]}

@@ -69,12 +69,14 @@ def _maker_costs(makers, table):
     return {name: (table.get(unit, (UNKNOWN_COST, 0, 0, 0)) if isinstance(unit, int) else unit) for name, unit in makers.items()}
 
 
-def measure(units, buildings, plog, known, duration, names):
+def measure(units, buildings, plog, known, duration, names, defeated=None):
     """The measures of every player in known at each moment of times(duration).
 
     units: the log records of the units of the report (p, obj, cls, t0, gone, hp, tgt, objs, own, max).
     buildings: the building rows of the report ([t0, player, name, x, y, kind, gone, by, how, done, hurt]).
     plog: the player records, {player: [(t, values)]}. names: object number (text) -> English name.
+    defeated: {player: time of defeat}. From then on the player's stock counts 0, and so does what it could pay for:
+    the log goes on writing the resources a defeated player had left.
     Returns {'step': STEP_MS, measure: {player (text): [value per moment]}} for the measures army, stock, gather,
     mil, civ and offense.
     """
@@ -116,7 +118,9 @@ def measure(units, buildings, plog, known, duration, names):
         standing = [(b[9], b[6], b[2]) for b in buildings if b[1] == p and (b[2] in MILITARY_MAKERS or b[2] in CIVIL_MAKERS)]
         for k, t in enumerate(read_at):
             now = _last(rows, t, {})
-            stock = tuple(now.get(r, 0) for r in RESOURCES)
+            # the defeat that ends a game can be noted a moment after the last record of the log
+            out_of_game = p in (defeated or {}) and t >= min(defeated[p], duration)
+            stock = tuple(0 if out_of_game else now.get(r, 0) for r in RESOURCES)
             out['stock'][str(p)][k] = sum(stock)
             before = _last(rows, t - OFFENSE_MS, {})
             out['offense'][str(p)][k] = max(0, sum(now.get(c, 0) - before.get(c, 0) for c in ('kills', 'razings')))

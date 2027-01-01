@@ -495,6 +495,6 @@ def analyze(log_path, record_path):
         palette=palette, tiles=tiles, trees=trees, resources=resources_, buildings=buildings, walls=[],
         orders=[list(k) + [v] for k, v in sorted(orders.items())], bucket_ms=BUCKET_MS, radius=TERRITORY_RADIUS,
         tracks=tracks, battles=battles, events=events, series=series, unit_log=unit_log,
-        kill_log=kill_log, raze_log=raze_log, power=measure(listed, buildings, plog, known, duration, names),
+        kill_log=kill_log, raze_log=raze_log, power=measure(listed, buildings, plog, known, duration, names, resigned),
         unit_order=unit_order, building_order=building_order, names=local,
     )
