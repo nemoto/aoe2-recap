@@ -1,0 +1,213 @@
+"""The list page (index.html) run outside a browser.
+
+The script of the built page is run by Node.js with a small stand-in for the browser (document, localStorage,
+location, history). The tests are skipped where Node.js is not installed.
+"""
+
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from aoe2_recap import cli
+
+NODE = shutil.which('node')
+pytestmark = pytest.mark.skipif(NODE is None, reason='Node.js is not installed')
+
+RUNNER = r"""
+const fs = require('fs'), vm = require('vm');
+const [page, lang, storage, expr] = process.argv.slice(2);
+const html = fs.readFileSync(page, 'utf8');
+const src = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+const els = {};
+globalThis.document = {
+  title: '', documentElement: { lang: '' }, querySelectorAll: () => [],
+  getElementById: id => els[id] ??= { id, innerHTML: '', textContent: '', value: '', checked: false, dataset: {} },
+};
+globalThis.localStorage = {
+  data: JSON.parse(storage),
+  getItem(k) { return k in this.data ? this.data[k] : null; },
+  setItem(k, v) { this.data[k] = String(v); },
+};
+globalThis.location = { hash: '#lang=' + lang, href: '' };
+globalThis.history = { replaceState() {} };
+globalThis.TABLE = () => els.games.innerHTML;
+// The text of each row, cells joined by '|', so that a test reads like the page
+globalThis.ROWS = () => els.games.innerHTML.split('</tr>').filter(Boolean).map(r =>
+  r.split(/<\/t[dh]>/).slice(0, -1).map(c => c.replace(/<br>|<\/div>|<div[^>]*>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()).join('|'));
+vm.runInThisContext(src);
+console.log(JSON.stringify(vm.runInThisContext(expr)));
+"""
+
+
+def _game(started, result='win', map_name='Coastal'):
+    stamp = started.replace('-', '').replace(' ', '-').replace(':', '') + '00'
+    players = [dict(name='nemo', color='#3b82f6', civ='Huns', alive=True, kills=1, lost=2, razings=3, razed=4)]
+    return dict(started=started, map=map_name, duration=600000, result=result, players=players, names={'en': {}},
+                page=f'{stamp}_{map_name}.html', format=2)
+
+
+# Newest first, as build_index() hands them to the page
+GAMES = [_game('2027-01-01 12:14', 'win'), _game('2027-01-01 10:00', 'loss', 'Baltic'), _game('2026-12-31 23:15', 'none'),
+         _game('2026-12-30 14:50', 'win'), _game('2026-11-02 09:00', 'loss')]
+NEWEST, SECOND, EVE = GAMES[0]['page'], GAMES[1]['page'], GAMES[2]['page']
+
+
+@pytest.fixture
+def page(tmp_path):
+    """Run an expression in the built list page: page(expr, games, lang, storage). Returns its value."""
+    runner = tmp_path / 'runner.js'
+    runner.write_text(RUNNER, encoding='utf-8')
+
+    def run(expr, games=GAMES, lang='en', storage=None):
+        html = tmp_path / 'index.html'
+        html.write_text(cli._page('index.html', games), encoding='utf-8')
+        got = subprocess.run([NODE, str(runner), str(html), lang, json.dumps(storage or {}), expr],
+                             capture_output=True, text=True, encoding='utf-8')
+        assert got.returncode == 0, got.stderr
+        return json.loads(got.stdout)
+
+    return run
+
+
+def test_list_has_the_date_columns_in_front_of_the_present_ones(page):
+    """QA04 AC-1-1: year, month, day, then the columns the list had before."""
+    rows = page('ROWS()')
+
+    assert rows[0] == ('Year|Month|Day|Started|Map|Length|Result|'
+                       'Player (civilization) units killed / lost · buildings destroyed / lost|')
+
+
+def test_list_opens_only_the_newest_day_at_first(page):
+    """QA04 AC-1-1, AC-1-2, AC-1-4: the newest day is open, the other groups are one closed row each, newest first."""
+    rows = page('ROWS()')
+
+    assert rows[1:] == [
+        '2027 ▲ 2 games (1 won, 1 lost)|01 ▲ 2 games (1 won, 1 lost)|01 ▲ 2 games (1 won, 1 lost)|12:14|Coastal|10:00|Won|nemo (Huns) 1 / 2 · 3 / 4|Hide',
+        '|||10:00|Baltic|10:00|Lost|nemo (Huns) 1 / 2 · 3 / 4|Hide',
+        '2026 △|3 games (1 won, 1 lost, 1 no result)',
+    ]
+
+
+def test_closed_rows_show_the_date_down_to_their_level_and_the_count(page):
+    """QA04 AC-1-3, AC-1-4: a closed month shows year and month, a closed day year, month and day, the count at the end."""
+    rows = page("toggleGroup('2026'), toggleGroup('2026-12'), ROWS()")
+
+    assert rows[3:] == [
+        '2026 ▲ 3 games (1 won, 1 lost, 1 no result)|12 ▲ 2 games (1 won, 1 no result)|31 △|1 game (1 no result)',
+        '||30 △|1 game (1 won)',
+        '|11 △|1 game (1 lost)',
+    ]
+
+
+def test_a_click_on_an_open_group_closes_it(page):
+    """QA04 AC-1-3: the newest month closed: its row shows year and month, and the days under it are gone."""
+    rows = page("toggleGroup('2027-01'), ROWS()")
+
+    assert rows[1:] == ['2027 ▲ 2 games (1 won, 1 lost)|01 △|2 games (1 won, 1 lost)', '2026 △|3 games (1 won, 1 lost, 1 no result)']
+
+
+def test_open_groups_are_not_kept_by_the_browser(page):
+    """QA04 AC-1-5: opening and closing writes nothing, so a reload shows the newest day again."""
+    kept = page("toggleGroup('2026'), toggleGroup('2027'), localStorage.data")
+
+    assert kept == {}
+
+
+def test_changing_the_language_keeps_the_open_groups(page):
+    """QA04 AC-1-5: the list is drawn again in the other language with the same groups open."""
+    rows = page("toggleGroup('2027-01-01'), LANG = 'ja', render(), ROWS()", lang='en')
+
+    assert rows[1:] == ['2027 ▲ 2戦 (1勝1敗)|01 ▲ 2戦 (1勝1敗)|01 △|2戦 (1勝1敗)', '2026 △|3戦 (1勝1敗1不明)']
+
+
+def test_a_game_row_links_to_its_report(page):
+    """QA04 AC-1-6: a game row still opens the report of that game in the chosen language."""
+    table = page('TABLE()', lang='ja')
+
+    assert f'data-href="{NEWEST}#lang=ja"' in table and f'<a href="{NEWEST}#lang=ja">12:14</a>' in table
+
+
+def test_a_hidden_game_leaves_the_list_and_the_counts(page):
+    """QA04 AC-2-1: the hidden game is not shown and is not counted."""
+    rows = page(f"hideGame('{SECOND}', true), ROWS()")
+
+    assert rows[1:3] == [
+        '2027 ▲ 1 game (1 won)|01 ▲ 1 game (1 won)|01 ▲ 1 game (1 won)|12:14|Coastal|10:00|Won|nemo (Huns) 1 / 2 · 3 / 4|Hide',
+        '2026 △|3 games (1 won, 1 lost, 1 no result)',
+    ]
+
+
+def test_a_group_with_only_hidden_games_is_not_shown(page):
+    """QA04 AC-2-2, AC-2-5: the year 2027 is gone, and the newest day that is left is the one open at first."""
+    rows = page('ROWS()', storage={'aoe2-recap-hidden': json.dumps([NEWEST, SECOND])})
+
+    assert rows[1:] == [
+        '2026 ▲ 3 games (1 won, 1 lost, 1 no result)|12 ▲ 2 games (1 won, 1 no result)|31 ▲ 1 game (1 no result)'
+        '|23:15|Coastal|10:00|No result recorded|nemo (Huns) 1 / 2 · 3 / 4|Hide',
+        '||30 △|1 game (1 won)',
+        '|11 △|1 game (1 lost)',
+    ]
+
+
+def test_show_hidden_brings_the_hidden_games_back_marked_and_counted(page):
+    """QA04 AC-2-3: with the switch on, a hidden game is shown, marked, counted, and can be shown again."""
+    rows, table = page(f"hideGame('{SECOND}', true), showHidden(true), [ROWS(), TABLE()]")
+
+    assert rows[1:3] == [
+        '2027 ▲ 2 games (1 won, 1 lost)|01 ▲ 2 games (1 won, 1 lost)|01 ▲ 2 games (1 won, 1 lost)|12:14|Coastal|10:00|Won|nemo (Huns) 1 / 2 · 3 / 4|Hide',
+        '|||10:00|Baltic|10:00|Lost|nemo (Huns) 1 / 2 · 3 / 4|Show',
+    ]
+    assert f'<tr class="game hid" data-href="{SECOND}#lang=en">' in table
+
+
+def test_showing_a_hidden_game_again_puts_it_back(page):
+    """QA04 AC-2-3: after the game is shown again the list is as it was, with the switch off too."""
+    rows = page(f"hideGame('{SECOND}', true), showHidden(true), hideGame('{SECOND}', false), showHidden(false), ROWS()")
+
+    assert rows[2] == '|||10:00|Baltic|10:00|Lost|nemo (Huns) 1 / 2 · 3 / 4|Hide'
+
+
+def test_hidden_games_are_kept_by_the_browser(page):
+    """QA04 AC-2-4: hiding writes the page names under one key; showing again takes the name out."""
+    kept = page(f"hideGame('{SECOND}', true), hideGame('{EVE}', true), hideGame('{SECOND}', false), localStorage.data")
+
+    assert kept == {'aoe2-recap-hidden': json.dumps([EVE])}
+
+
+def test_hidden_games_kept_by_the_browser_are_hidden_at_the_next_visit(page):
+    """QA04 AC-2-4: a page opened with a kept name starts with that game hidden; the switch starts off."""
+    rows, foot = page("[ROWS(), document.getElementById('foot').textContent]", storage={'aoe2-recap-hidden': json.dumps([SECOND])})
+
+    assert rows[1].startswith('2027 ▲ 1 game (1 won)|') and len(rows) == 3
+    assert foot == 'Click a row to open the report of that game. 4 games. 1 hidden.'
+
+
+@pytest.mark.parametrize('kept', ['not json', '{"a":1}', '[1,null]'])
+def test_a_broken_kept_value_hides_nothing(page, kept):
+    """QA04 AC-2-4: a value that is not a list of names is read as no hidden game."""
+    rows = page('ROWS()', storage={'aoe2-recap-hidden': kept})
+
+    assert len(rows) == 4
+
+
+def test_the_foot_and_the_switch_tell_how_many_games_are_hidden(page):
+    """QA04 AC-2-6: the foot counts the games shown and the hidden ones; the switch carries the number too."""
+    foot, label = page(f"hideGame('{SECOND}', true), [document.getElementById('foot').textContent, "
+                       "document.getElementById('hidden-count').textContent]", lang='ja')
+
+    assert foot == '行を押すとその対戦のレポートを開く。4 対戦。非表示 1 対戦。'
+    assert label == '(1)'
+
+
+def test_an_empty_list_is_drawn_without_an_error(page):
+    """QA04 AC-1-2: no game, no group to open."""
+    assert page('ROWS()', games=[]) == ['Year|Month|Day|Started|Map|Length|Result|Player (civilization) units killed / lost · buildings destroyed / lost|']
+
+
+def test_a_game_without_a_date_is_listed_under_a_group_of_its_own(page):
+    """QA04 AC-1-1: a start that is not a date does not break the list."""
+    rows = page('ROWS()', games=[_game('2027-01-01 12:14') | {'started': 'unpaired'}])
+
+    assert rows[1].startswith('? ▲ 1 game (1 won)|? ▲ 1 game (1 won)|? ▲ 1 game (1 won)|unpaired|Coastal|')
