@@ -114,7 +114,7 @@ sequenceDiagram
 
 ### Data
 
-- The log is the only source for positions, hit points, targets and removal times. The replay file supplies terrain, forests, resources, player names, civilizations, and defeats. A defeat is a resignation (an action in the replay file) or a conquest. A conquest shows as a chat line in the replay file that starts with the player mark, and it counts when the alive flag of that player goes from 1 to 0 in the log (players who fell before the end) or when the game ends within 5 seconds after the line (the last player).
+- The log is the only source for positions, hit points, targets and removal times. The replay file supplies terrain, forests, resources, player names, civilizations, and defeats. A defeat is a resignation (an action in the replay file) or a conquest. A conquest shows as a chat line in the replay file that starts with the player mark, and it counts when the log agrees: the player records show the player alive before the line and never after it. The alive flag of the log going from 1 to 0 is a defeat by itself, but the last player's defeat ends the game and never reaches the log.
 - The report data carries no display text. Names are keys (English names, or `#<number>` for objects the name table does not know), and a `names` table maps them to each language. Events are a kind plus arguments. The page turns them into text with the chosen language file.
 - A page embeds every language table, so switching language needs no rebuild.
 

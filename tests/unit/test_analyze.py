@@ -131,28 +131,48 @@ def test_defeats_takes_a_resignation_from_the_replay_actions():
     assert _defeats(body, {}, {1, 2}) == {2: 5000}
 
 
-def test_defeats_takes_a_chat_line_that_starts_with_the_player_mark_when_the_game_ends():
-    """QF03: the game announces the last conquered player with a chat line that starts with the player mark, then ends."""
-    body = [(90000, 'chat', '<player_id,3,-1> が敗北しました。'), (90000, 'end', None)]
+def test_defeats_takes_a_chat_line_after_the_last_record_that_shows_the_player_alive():
+    """QF03: the last conquered player is announced with a chat line that starts with the player mark; the log ends before it."""
+    body = [(90000, 'chat', '<player_id,3,-1> が敗北しました。')]
 
-    assert _defeats(body, {}, {1, 2, 3}) == {3: 90000}
+    assert _defeats(body, {3: _alive(1, 1, 1)}, {1, 2, 3}) == {3: 90000}
 
 
-def test_defeats_ignores_an_unconfirmed_chat_line_that_starts_with_the_player_mark():
-    """QF03: a line of that shape far from the end, with the alive flag still 1, is some other announcement."""
-    body = [(20000, 'chat', '<player_id,2,-1> started building a Wonder!'), (90000, 'end', None)]
+def test_defeats_takes_two_chat_lines_between_the_last_record_and_the_end():
+    """QF03: two foes that fall after the last player record, seconds apart, are both defeated."""
+    body = [(40000, 'chat', '<player_id,2,-1> が敗北しました。'), (49000, 'chat', '<player_id,3,-1> が敗北しました。')]
+
+    assert _defeats(body, {2: _alive(1, 1, 1, 1), 3: _alive(1, 1, 1, 1)}, {1, 2, 3}) == {2: 40000, 3: 49000}
+
+
+def test_defeats_ignores_a_chat_line_when_the_log_shows_the_player_alive_later():
+    """QF03: a line of that shape followed by a record with the alive flag 1 is some other announcement."""
+    body = [(20000, 'chat', '<player_id,2,-1> started building a Wonder!')]
 
     assert _defeats(body, {2: _alive(1, 1, 1)}, {1, 2}) == {}
 
 
-def test_defeats_ignores_chat_lines_with_something_before_the_player_mark():
-    """QF03: age-up notices, attack warnings and the player's own chat are not defeats."""
-    body = [(1000, 'chat', '@#2<player_id,2,-1> が領主の時代に進化しました。'),
-            (2000, 'chat', '<YELLOW>--警告: 4 <player_id,2,-1>から攻撃を受けています!!!--'),
-            (3000, 'chat', '@#11 nemo: <player_id,2,-1>'), (4000, 'chat', '<player_id,9,-1> が敗北しました。'),
-            (4000, 'end', None)]
+def test_defeats_does_not_move_a_defeat_to_an_earlier_line_of_the_same_player():
+    """QF03: an early announcement does not become the time of a defeat that the log shows much later."""
+    body = [(5000, 'chat', '<player_id,2,-1> started building a Wonder!'), (30000, 'chat', '<player_id,2,-1> が敗北しました。')]
 
-    assert _defeats(body, {}, {1, 2}) == {}
+    assert _defeats(body, {2: _alive(1, 1, 1, 0)}, {1, 2}) == {2: 30000}
+
+
+def test_defeats_ignores_a_chat_line_when_the_log_never_showed_the_player_alive():
+    """QF03: without an alive flag in the log (never 1) a chat line has nothing to agree with."""
+    body = [(90000, 'chat', '<player_id,2,-1> が敗北しました。')]
+
+    assert _defeats(body, {2: _alive(0, 0)}, {1, 2}) == {}
+
+
+def test_defeats_ignores_chat_lines_with_something_before_the_player_mark():
+    """QF03: age-up notices, attack warnings, the player's own chat and unknown players are not defeats."""
+    body = [(40000, 'chat', '@#2<player_id,2,-1> が領主の時代に進化しました。'),
+            (41000, 'chat', '<YELLOW>--警告: 4 <player_id,2,-1>から攻撃を受けています!!!--'),
+            (42000, 'chat', '@#11 nemo: <player_id,2,-1>'), (43000, 'chat', '<player_id,9,-1> が敗北しました。')]
+
+    assert _defeats(body, {2: _alive(1, 1), 9: _alive(1, 1)}, {1, 2}) == {}
 
 
 def test_defeats_takes_the_alive_flag_of_the_log_when_it_drops():
@@ -167,8 +187,13 @@ def test_defeats_ignores_an_alive_flag_that_was_never_set():
     assert _defeats([], {2: _alive(0, 0)}, {1, 2}) == {}
 
 
+def test_defeats_ignores_an_alive_flag_that_comes_back():
+    """QF03: a single 0 followed by 1 is an odd reading, not a defeat."""
+    assert _defeats([], {2: _alive(1, 0, 1, 1)}, {1, 2}) == {}
+
+
 def test_defeats_keeps_the_earliest_time_of_one_player():
-    """QF03: the chat line comes before the log record that confirms it; the earliest of the sources is the time."""
+    """QF03: the chat line comes before the log record that agrees with it; the earliest of the sources is the time."""
     body = [(20000, 'chat', '<player_id,2,-1> が敗北しました。'), (30000, 'action', (_Resign(), {'player_id': 2}))]
 
     assert _defeats(body, {2: _alive(1, 1, 0)}, {1, 2}) == {2: 20000}

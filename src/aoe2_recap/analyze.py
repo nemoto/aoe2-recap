@@ -161,7 +161,6 @@ def _clusters(hostile):
 
 
 PLAYER_MARK = re.compile(r'<player_id,(\d+),')
-END_WITHIN_MS = 5000
 
 
 def _defeats(body, plog, known):
@@ -169,13 +168,13 @@ def _defeats(body, plog, known):
 
     A defeat shows in three places, and the earliest time of a player is kept:
     - a RESIGN action in the replay file (a resignation);
-    - the alive flag of the player records in the log going from 1 to 0. The defeat of the last player ends the game
-      and never reaches the log, so the log alone is not enough;
+    - the alive flag of the player records in the log: 1 at some time, then 0 up to the last record. The defeat of
+      the last player ends the game and never reaches the log, so the log alone is not enough;
     - a chat line in the replay file that starts with the player mark. The game announces a conquered player and
       a resignation this way; the words after the mark depend on the game's language and are not read. Other lines
       that name a player (age-ups, attack warnings) have something before the mark, but the game may have more
-      announcements of this shape. So a chat line counts only when the log or the end of the game confirms it:
-      the player's alive flag drops in the log, or the game ends within END_WITHIN_MS after the line.
+      announcements of this shape. So a chat line counts only when the log agrees: it showed the player alive
+      before the line and never after it.
 
     body is what reader.read_body yields, plog the player records of read_log.
     """
@@ -185,29 +184,25 @@ def _defeats(body, plog, known):
         if p in known and t < found.get(p, t + 1):
             found[p] = t
 
-    announced, end = [], None
+    first_alive, last_alive = {}, {}
+    for p, rows in plog.items():
+        gone = None
+        for t, v in rows:
+            if v.get('alive'):
+                first_alive.setdefault(p, t)
+                last_alive[p] = t
+                gone = None
+            elif gone is None:
+                gone = t
+        if p in last_alive and gone is not None:
+            note(p, gone)
     for t, kind, payload in body:
         if kind == 'action' and payload[0].name == 'RESIGN':
             note(payload[1].get('player_id'), t)
         elif kind == 'chat':
             m = PLAYER_MARK.match(payload)
-            if m:
-                announced.append((t, int(m[1])))
-        elif kind == 'end':
-            end = t
-    dropped = set()
-    for p, rows in plog.items():
-        was_alive = False
-        for t, v in rows:
-            if v.get('alive'):
-                was_alive = True
-            elif was_alive:
-                dropped.add(p)
-                note(p, t)
-                break
-    for t, p in announced:
-        if p in dropped or (end is not None and end - t <= END_WITHIN_MS):
-            note(p, t)
+            if m and first_alive.get(int(m[1]), t + 1) <= t and last_alive[int(m[1])] <= t:
+                note(int(m[1]), t)
     return found
 
 
