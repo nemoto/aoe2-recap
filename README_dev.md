@@ -41,6 +41,7 @@ uv run aoe2-recap view
 | `src/aoe2_recap/logfile.py` | The log format |
 | `src/aoe2_recap/reader.py` | Reading replay files |
 | `src/aoe2_recap/analyze.py` | Report data from a log and a replay file |
+| `src/aoe2_recap/power.py`, `costs.json` | Measures of power for the report, and the unit costs they use (made from the data of the aoe2techtree project, MIT license) |
 | `src/aoe2_recap/names.py` | Names of units, buildings, civilizations and maps from the game's string files |
 | `src/aoe2_recap/i18n.py`, `locales/` | Language files |
 | `src/aoe2_recap/report.html`, `index.html`, `i18n.js` | Page templates |
