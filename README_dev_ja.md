@@ -41,6 +41,7 @@ uv run aoe2-recap view
 | `src/aoe2_recap/logfile.py` | ログの形式 |
 | `src/aoe2_recap/reader.py` | リプレイファイルの読み取り |
 | `src/aoe2_recap/analyze.py` | ログとリプレイファイルからレポートのデータを作る |
+| `src/aoe2_recap/power.py`、`costs.json` | レポートの勢力の指標と、その計算に使うユニットのコスト(aoe2techtreeプロジェクトのデータから作成、MITライセンス) |
 | `src/aoe2_recap/names.py` | ユニット、建物、文明、マップの名前をゲームの文字列ファイルから引く |
 | `src/aoe2_recap/i18n.py`、`locales/` | 言語ファイル |
 | `src/aoe2_recap/report.html`、`index.html`、`i18n.js` | ページのテンプレート |

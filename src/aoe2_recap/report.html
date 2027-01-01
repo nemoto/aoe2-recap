@@ -42,6 +42,14 @@
   .bar i { display:block; height:100%; }
   table.cmp { width:auto; min-width:60%; } table.cmp tr:hover td { background:rgba(255,255,255,.05); }
   .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; }
+  .pw { display:flex; align-items:center; gap:10px; margin:5px 0; } .pl { flex:none; width:11em; font-size:13px; cursor:default; }
+  .pb { flex:1; display:flex; height:20px; border-radius:4px; overflow:hidden; background:#2a2f38; }
+  .pb i { display:block; height:100%; font-style:normal; font-size:11px; line-height:20px; text-align:center; color:#fff; text-shadow:0 0 3px #000, 0 0 2px #000; overflow:hidden; white-space:nowrap; box-shadow:inset -1px 0 var(--panel); }
+  .pw.k-overall .pl { font-weight:600; } .pw.k-overall .pb { height:26px; } .pw.k-overall .pb i { line-height:26px; font-size:12px; } .pw.k-overall { margin-bottom:10px; }
+  .pies { display:flex; flex-wrap:wrap; gap:14px; justify-content:space-around; } .pie { margin:0; text-align:center; font-size:13px; }
+  .pie svg { width:112px; height:112px; display:block; margin:0 auto 4px; } .pie path, .pie circle { stroke:var(--panel); stroke-width:.02; } .pie .none { fill:#2a2f38; }
+  .pie text { font-size:.2px; fill:#fff; text-anchor:middle; pointer-events:none; paint-order:stroke; stroke:rgba(0,0,0,.75); stroke-width:.05px; }
+  .pie.k-overall { font-weight:600; } .pie.k-overall svg { width:132px; height:132px; }
   .note { color:var(--dim); font-size:12px; padding:0 20px 20px; }
   @media (max-width: 980px) { main { grid-template-columns:1fr; } }
 </style>
@@ -86,6 +94,11 @@
       <div class="list" id="events"></div>
     </section>
   </div>
+  <section class="panel" id="power-panel" style="grid-column:1 / -1">
+    <label style="float:right"><span data-i18n="pmode"></span> <select id="pmode"><option value="pie" data-i18n="pmode_pie"></option><option value="bar" data-i18n="pmode_bar"></option></select></label>
+    <h2 id="h-power"></h2>
+    <div id="power"></div>
+  </section>
   <div style="grid-column:1 / -1"><label><span data-i18n="gmode"></span> <select id="gmode"><option value="line" data-i18n="gmode_line"></option><option value="stack" data-i18n="gmode_stack"></option></select></label></div>
   <div class="charts">
     <section class="panel"><h2 data-i18n="c_terr"></h2><canvas class="chart" id="c-terr"></canvas></section>
@@ -123,8 +136,9 @@ function texts() {  // everything outside the map, charts and tables that depend
   $('top').href = 'index.html#lang=' + LANG;
   $('sub').textContent = T('sub', { file: D.file, record: D.record, dim: D.dim, speed: D.speed, version: D.save_version }) + (D.error ? T('sub_error', { error: D.error }) : '');
   $('players').innerHTML = D.players.map(p => `<span class="chip"><span class="dot" style="background:${p.color}"></span><b>${p.name}</b> <span class="sub">${p.team_no ? T('team', { n: p.team_no }) + ' · ' : ''}${NM(p.civ)}${p.ai ? ' · ' + T('ai') : ''}</span></span>`).join('');
-  $('note').textContent = [1, 2, 3, 4, 5, 6, 8, 7].map(i => T('note_' + i, { radius: D.radius })).join(' ');
+  $('note').textContent = [1, 2, 3, 4, 5, 6, 8, 9, 7].map(i => T('note_' + i, { radius: D.radius })).join(' ');
   $('h-kills').innerHTML = esc(T('h_kills', { t: '\0' })).replace('\0', '<span id="kclock"></span>');
+  $('h-power').innerHTML = esc(T('h_power', { t: '\0' })).replace('\0', '<span id="pclock"></span>');
   $('h-tables').innerHTML = esc(T('h_tables', { t: '\0' })).replace('\0', '<span id="tclock"></span>');
   $('ratev').textContent = T('rate', { n: $('rate').value });
   $('play').textContent = T(playing ? 'pause' : 'play');
@@ -317,7 +331,8 @@ function draw() {
     let [sx, sy] = proj(p.x, p.y); sy -= 12;
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(p.name, sx, sy); ctx.fillStyle = p.color; ctx.fillText(p.name, sx, sy);
   }
-  $('clock').textContent = $('tclock').textContent = fmt(t);
+  $('clock').textContent = $('tclock').textContent = $('pclock').textContent = fmt(t);
+  drawPower(t);
   for (const el of document.querySelectorAll('.row[data-t]')) el.classList.toggle('past', +el.dataset.t > t);
   for (const c of charts) c();
   tables(t); kills(t);
@@ -373,7 +388,7 @@ cv.onmousemove = e => {
     let best = null, bd = 12;
     for (let i = hits.length - 1; i >= 0; i--) { const d = Math.hypot(hits[i][0] - e.offsetX, hits[i][1] - e.offsetY); if (d < bd) { bd = d; best = hits[i]; } }
     const tip = $('tip');
-    if (best) { tip.textContent = best[2]; tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY + 12 + 'px'; tip.style.display = 'block'; } else tip.style.display = 'none';
+    if (best) showTip(e, best[2]); else tip.style.display = 'none';
     return;
   }
   const [x0, y0] = unproj(drag[0], drag[1]), [x1, y1] = unproj(e.offsetX, e.offsetY);
@@ -382,6 +397,87 @@ cv.onmousemove = e => {
 cv.onmouseleave = () => { $('tip').style.display = 'none'; };
 cv.ondblclick = () => zoomTo(D.dim / 2, D.dim / 2, 1);
 $('fit').onclick = cv.ondblclick;
+
+// ---- power ----
+// Each player's share in seven measures at the time of the map. D.power holds the values that need the log, one per
+// player and time step (and one more for the end of the game); territory comes from TERR, counted once a minute below.
+const POWER_KEY = 'aoe2-recap-power', POWER_KEYS = ['overall', 'terr', 'army', 'econ', 'mil', 'civ', 'offense'];
+const TERR = {};
+let powerMode = (() => { try { return localStorage.getItem(POWER_KEY) == 'bar' ? 'bar' : 'pie'; } catch (e) { return 'pie'; } })();
+// {player: value} -> {player: share}; null when the values are 0 for all players
+function powerShare(values) {
+  const sum = D.players.reduce((a, p) => a + (values[p.n] || 0), 0), s = {};
+  if (!(sum > 0)) return null;
+  for (const p of D.players) s[p.n] = (values[p.n] || 0) / sum;
+  return s;
+}
+// The mean of the shares that are not null; null when there is none
+function powerMean(shares) {
+  const ok = shares.filter(Boolean), s = {};
+  if (!ok.length) return null;
+  for (const p of D.players) s[p.n] = ok.reduce((a, x) => a + x[p.n], 0) / ok.length;
+  return s;
+}
+// The measures at time t: [{key, share: {player: 0..1} or null, tip: {player: text of the value behind the share}}]
+function powerAt(t) {
+  const pw = D.power, end = t >= D.duration, pick = (list, step) => { list = list || []; return list[end ? list.length - 1 : Math.min(list.length - 1, Math.floor(t / step))] || 0; };
+  const at = m => { const v = {}; for (const p of D.players) v[p.n] = pick(pw[m][p.n], pw.step); return v; };
+  const raw = { terr: {}, army: at('army'), stock: at('stock'), gather: at('gather'), mil: at('mil'), civ: at('civ'), offense: at('offense') };
+  for (const p of D.players) raw.terr[p.n] = pick(TERR[p.n], 60000);
+  const sh = { terr: powerShare(raw.terr), army: powerShare(raw.army), econ: powerMean([powerShare(raw.stock), powerShare(raw.gather)]),
+               mil: powerShare(raw.mil), civ: powerShare(raw.civ), offense: powerShare(raw.offense) };
+  sh.overall = powerMean([sh.terr, sh.army, sh.econ, sh.mil, sh.civ, sh.offense]);
+  const value = { overall: () => '', econ: n => T('p_v_econ', { stock: raw.stock[n], n: raw.gather[n] }) };
+  return POWER_KEYS.map(key => ({ key, share: sh[key], tip: Object.fromEntries(D.players.map(p => [p.n, (value[key] || (n => T('p_v_' + key, { n: raw[key][n] })))(p.n)])) }));
+}
+// The panel as HTML: bars stacked to 100%, or one pie chart per measure. A part carries its text for the pointer in data-tip
+function powerHtml(rows, mode) {
+  const parts = r => D.players.filter(p => r.share && r.share[p.n] > 0).map(p => [p, r.share[p.n], esc(T('p_tip', { player: p.name, pct: Math.round(r.share[p.n] * 100) }) + r.tip[p.n])]);
+  const label = r => `data-tip="${esc(T('p_d_' + r.key))}">${esc(T('p_' + r.key))}`;
+  if (mode == 'bar') return rows.map(r => `<div class="pw k-${r.key}"><span class="pl" ${label(r)}</span><span class="pb">` +
+    parts(r).map(([p, s, tip]) => `<i style="width:${(s * 100).toFixed(2)}%;background:${esc(p.color)}" data-tip="${tip}">${s >= .08 ? Math.round(s * 100) + '%' : ''}</i>`).join('') + '</span></div>').join('');
+  const xy = a => `${Math.sin(a * 2 * Math.PI).toFixed(4)} ${(-Math.cos(a * 2 * Math.PI)).toFixed(4)}`;
+  return '<div class="pies">' + rows.map(r => {
+    let a = 0;
+    const slices = parts(r).map(([p, s, tip]) => {
+      const from = a; a += s;
+      // The percent is written in a slice large enough for it: at the middle of the slice, or of the circle when it is whole
+      const r = s > .9999 ? 0 : .62, mid = (from + s / 2) * 2 * Math.PI;
+      const pct = s >= .08 ? `<text x="${(r * Math.sin(mid)).toFixed(3)}" y="${(-r * Math.cos(mid) + .07).toFixed(3)}">${Math.round(s * 100)}%</text>` : '';
+      return (s > .9999 ? `<circle r="1" fill="${esc(p.color)}" data-tip="${tip}"/>` : `<path d="M0 0L${xy(from)}A1 1 0 ${s > .5 ? 1 : 0} 1 ${xy(a)}Z" fill="${esc(p.color)}" data-tip="${tip}"/>`) + pct;
+    }).join('');
+    return `<figure class="pie k-${r.key}"><svg viewBox="-1.02 -1.02 2.04 2.04">${slices || '<circle r="1" class="none"/>'}</svg><figcaption ${label(r)}</figcaption></figure>`;
+  }).join('') + '</div>';
+}
+let powerDrawn = '';
+// Write the panel, but only when the time step, the form or the language has changed: playback calls this on every frame
+function drawPower(t) {
+  const el = $('power');
+  if (!el || !D.power) return;
+  const id = [t >= D.duration ? 'end' : Math.floor(t / D.power.step), powerMode, LANG].join('/');
+  if (id != powerDrawn) { powerDrawn = id; el.innerHTML = powerHtml(powerAt(t), powerMode); }
+}
+function setPowerMode(mode) {
+  powerMode = mode == 'bar' ? 'bar' : 'pie';
+  try { localStorage.setItem(POWER_KEY, powerMode); } catch (e) {}
+  drawPower(now);
+}
+// ---- end of power ----
+if (!D.power) $('power-panel').style.display = 'none';
+$('pmode').value = powerMode; $('pmode').onchange = () => setPowerMode($('pmode').value);
+// Show the tip at the pointer: to the right and below, or on the other side where the window has no room
+function showTip(e, text) {
+  const tip = $('tip');
+  tip.textContent = text; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight, right = document.documentElement.clientWidth, bottom = document.documentElement.clientHeight;
+  const x = e.clientX + 12 + w > right ? e.clientX - 12 - w : e.clientX + 12, y = e.clientY + 12 + h > bottom ? e.clientY - 12 - h : e.clientY + 12;
+  tip.style.left = Math.max(4, x) + 'px'; tip.style.top = Math.max(4, y) + 'px';
+}
+$('power').onmousemove = e => {
+  const el = e.target.closest('[data-tip]'), tip = $('tip');
+  if (el) showTip(e, el.dataset.tip); else tip.style.display = 'none';
+};
+$('power').onmouseleave = () => { $('tip').style.display = 'none'; };
 
 // ---- charts ----
 const charts = [];
@@ -417,9 +513,9 @@ function chart(id, series, cumulative, stepMs) {
   });
   c.onclick = e => seek((e.offsetX - 36) / (c.clientWidth - 42) * D.duration);
 }
-{ // territory size is counted once a minute
-  const s = {}; D.players.forEach(p => s[p.n] = []);
-  for (let t = 0; t <= D.duration + 59999; t += 60000) { const own = owners(Math.min(t, D.duration)), n = {}; for (const o of own) if (o) n[o] = (n[o] || 0) + 1; D.players.forEach(p => s[p.n].push(n[p.n] || 0)); }
+{ // territory size is counted once a minute. The first count is taken at 20 seconds: the first buildings reach the log a moment after 0:00
+  const s = TERR; D.players.forEach(p => s[p.n] = []);
+  for (let t = 0; t <= D.duration + 59999; t += 60000) { const own = owners(Math.min(Math.max(t, 20000), D.duration)), n = {}; for (const o of own) if (o) n[o] = (n[o] || 0) + 1; D.players.forEach(p => s[p.n].push(n[p.n] || 0)); }
   chart('c-terr', s, false, 60000);
 }
 for (const [id, key] of [['c-pop', 'pop'], ['c-mil', 'military'], ['c-kill', 'kills'], ['c-raze', 'razings'], ['c-host', 'hostile'], ['c-food', 'food'], ['c-wood', 'wood'], ['c-gold', 'gold'], ['c-stone', 'stone']])

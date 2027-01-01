@@ -17,6 +17,7 @@ from pathlib import Path
 from . import logfile as L
 from .i18n import game_folders
 from .names import translate, tree, tree_name, unit_slot
+from .power import measure
 from .reader import read_body, read_header
 
 COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308', '#14b8a6', '#a855f7', '#9ca3af', '#f97316']
@@ -359,7 +360,7 @@ def analyze(log_path, record_path):
             u['obj'] = v['obj']
             aimed[i] += aimed.pop(j, [])
 
-    buildings, tracks, unit_log, events, fallen = [], [], [], [], []
+    buildings, tracks, unit_log, events, fallen, listed = [], [], [], [], [], []
     full_hp = _full_hp(things)
     unit_order, building_order = {}, {}
     for i, u in sorted(things.items(), key=lambda kv: (kv[1]['t0'], kv[0])):
@@ -403,6 +404,7 @@ def analyze(log_path, record_path):
             tracks.append([u['p'], _flat(u['pts'], step_ms), u['gone'], shape, label, by, i])
             fallen.append((u['gone'], u['p'], *u['pts'][-1][1:], label, by))
             unit_log.append([u['t0'], u['p'], label, 1, u['gone']])
+            listed.append(u)
 
     unit_log.sort(key=lambda e: e[0])
     buildings.sort(key=lambda e: e[0])
@@ -493,6 +495,6 @@ def analyze(log_path, record_path):
         palette=palette, tiles=tiles, trees=trees, resources=resources_, buildings=buildings, walls=[],
         orders=[list(k) + [v] for k, v in sorted(orders.items())], bucket_ms=BUCKET_MS, radius=TERRITORY_RADIUS,
         tracks=tracks, battles=battles, events=events, series=series, unit_log=unit_log,
-        kill_log=kill_log, raze_log=raze_log,
+        kill_log=kill_log, raze_log=raze_log, power=measure(listed, buildings, plog, known, duration, names, resigned),
         unit_order=unit_order, building_order=building_order, names=local,
     )

@@ -27,6 +27,7 @@ Zoom in on a battle and watch it unit by unit:
 ## What you get
 
 - A map of the game with a time slider and playback: units, buildings, territory, battles
+- Each player's share of power at the time shown on the map, in seven measures (overall, territory, army, economy, military and civil production, offense), as pie charts or bars
 - Lists of battles and events, charts of population, armies, kills and resources, and a breakdown of everything that was made and lost
 - A list of all recorded games, folded by year, month and day, with the number of games won and lost. Games you do not want to see can be hidden
 - Pages in English or Japanese, switched in the page
@@ -77,6 +78,7 @@ Things to know:
 - You can play several games and then run `view` once. It collects them all.
 - While a game is in progress, nothing is collected. When the app is running and there are logs to collect, `view` takes 5 seconds to check whether a game is in progress. If one is, it says so and opens the list of the games collected so far. Run it again after the game has ended.
 - In the list, click a year, month or day to open or close it (`▶` closed, `▽` open with something closed inside, `▼` all open). A closed year or month opens down to its newest day. "Open all" and "Close all" at the top work on the whole list, and an open year or month has a button that opens everything inside it. `Hide` takes a game out of the list, and "Show hidden games" brings the hidden ones back so that they can be shown again. The browser remembers the hidden games; nothing is deleted.
+- In a report, the panel under the map shows each player's share of power at the time of the map; hover over a label or a part to see what it counts. The shares are estimates from the log (the notes at the foot of the report say how). Reports built by an earlier version show the panel after `aoe2-recap rebuild`.
 - If a report cannot be built, one line says so (`Could not build the report of ...`). The reports of the other games are built, and the game that failed is tried again the next time you run `view`.
 - Do not run `view` or `collect` while a game is paused or has stopped because the game window is in the background, or just after it starts (before `A2LOG: recording` appears in the chat). The rest of that game would not be recorded.
 - For a game that should count toward achievements, set Data Mod back to the default.

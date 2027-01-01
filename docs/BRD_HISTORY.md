@@ -55,3 +55,15 @@
 - **Expected result**:
     - Whether a group is open shows at a glance, and a whole year or the whole list opens with one click.
 - 遷移: QF05 着手 2027-01-01 -- work started
+
+### QA06: shares of power in the report of a game
+
+- **Business requirements**: none changed (BR-10, BR-12 and BR-15 still hold: the size of a report, no network at run time, one file that opens from disk)
+- **Background**: Who was ahead at a moment of a game had to be read from ten charts. There was no single view of how the players compare at the time shown on the map.
+- **Changes**:
+    - A panel between the map and the charts shows each player's share in seven measures at the time of the map: overall, territory, army, economy, military production, civil production, offense.
+    - The panel is drawn as bars stacked to 100% or as pie charts.
+    - A table of unit costs is shipped with the tool. The log format and the recording script are not changed.
+- **Expected result**:
+    - Who is ahead, and in what, shows at a glance while the game is played back.
+- 遷移: QA06 着手 2027-01-01 -- work started

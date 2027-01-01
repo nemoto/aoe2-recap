@@ -202,6 +202,15 @@ def test_page_embeds_data_and_languages_and_refers_to_nothing_external():
     assert re.findall(r'<link\b|<script\s+src', html) == []
 
 
+def test_report_page_has_the_power_panel_between_the_map_and_the_charts():
+    """QA06 AC-1-8, AC-1-9: the panel is part of the one file, after the map and before the charts."""
+    html = cli._page('report.html', {'power': {'step': 30000}})
+
+    assert html.index('<canvas id="map">') < html.index('<div id="power">') < html.index('<div class="charts">')
+    assert '"power":{"step":30000}' in html
+    assert re.findall(r'(?:src|href)\s*=\s*"(?:https?:)?//[^"]*"', html) == []
+
+
 def _summary(out, page, minutes, fmt=cli.SUMMARY_FORMAT):
     data = dict(page=page, duration=minutes * 60000, started='', map='Arabia', result='none', players=[], names={})
     if fmt is not None:

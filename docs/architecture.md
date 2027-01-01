@@ -118,6 +118,7 @@ sequenceDiagram
 - The report data carries no display text. Names are keys (English names, or `#<number>` for objects the name table does not know), and a `names` table maps them to each language. Events are a kind plus arguments. The page turns them into text with the chosen language file.
 - A page embeds every language table, so switching language needs no rebuild.
 - The list page folds the games by year, month and day in the browser; the data it embeds is one entry per game. The games the player hides are kept by the browser (local storage, key `aoe2-recap-hidden`, the page names of the games), not in a file. Which groups are open is kept for the tab only (session storage), so that coming back from a report finds the list as it was.
+- The report data carries `power`: per player, one value every 30 seconds of game time for army, stock, gatherers, military production, civil production and offense. The values are estimates worked out from the log when the report is built; unit costs come from `costs.json`, a table shipped with the tool (made from the data of the aoe2techtree project, MIT license). The page turns the values into shares at the time of the map, adds territory and the overall measure, and draws them as bars or pie charts. The form is kept by the browser (local storage, key `aoe2-recap-power`).
 
 ---
 
@@ -131,6 +132,7 @@ sequenceDiagram
 | Log format | Record kinds and their lengths | `src/aoe2_recap/logfile.py` |
 | Replay reader | Patched header parser, body reader | `src/aoe2_recap/reader.py` |
 | Analysis | Building state, kill attribution, battle clustering, summary | `src/aoe2_recap/analyze.py` |
+| Power | Measures of each player's power over time (army, stock, gatherers, production, offense) and the table of unit costs | `src/aoe2_recap/power.py`, `costs.json` |
 | Names | String files and tech trees of the game | `src/aoe2_recap/names.py` |
 | Languages | Bundled and user language files | `src/aoe2_recap/i18n.py`, `src/aoe2_recap/locales/` |
 | Pages | Rendering in the browser | `src/aoe2_recap/report.html`, `index.html`, `i18n.js` |
