@@ -9,25 +9,94 @@
   tr.game { cursor:pointer; } tr.game:hover { background:#1d2026; }
   a { color:#7cb1ff; text-decoration:none; } .dim { color:#9aa3ae; font-size:12px; } .n { text-align:right; }
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } .out { text-decoration:line-through; color:#9aa3ae; }
-  select { background:#2a2f38; color:#e6e8eb; border:1px solid #2e333c; border-radius:6px; padding:4px 10px; font:inherit; }
+  select, button { background:#2a2f38; color:#e6e8eb; border:1px solid #2e333c; border-radius:6px; padding:4px 10px; font:inherit; }
+  button { padding:1px 8px; font-size:12px; cursor:pointer; } .tools { float:right; } .tools label { margin-left:18px; }
+  td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { width:1%; padding-right:22px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
+  tr.hid td:not(.grp) { opacity:.45; }
 </style></head><body>
-<header><label class="dim" style="float:right"><span data-i18n="language"></span> <select id="lang"></select></label><h1 data-i18n="index_title"></h1></header>
+<header><span class="tools dim"><label><input type="checkbox" id="show-hidden"> <span data-i18n="i_show_hidden"></span> <span id="hidden-count"></span></label>
+<label><span data-i18n="language"></span> <select id="lang"></select></label></span><h1 data-i18n="index_title"></h1></header>
 <main><table id="games"></table><p class="dim" id="foot"></p></main>
 <script>
 /*L10N*/
 const GAMES = /*DATA*/[];
-// Each game carries the names of its map and civilizations per language; the rest are keys of the language file
+// Each game carries the names of its map and civilizations per language; the rest are keys of the language file.
+// Hidden games are kept by the browser under HIDDEN_KEY (the names of their pages). Which groups are open is not kept:
+// a page that is loaded again shows the newest day.
+const HIDDEN_KEY = 'aoe2-recap-hidden', COLUMNS = 9;
+function readHidden() {
+  try { const v = JSON.parse(localStorage.getItem(HIDDEN_KEY)); return new Set(Array.isArray(v) ? v.filter(x => typeof x === 'string') : []); }
+  catch (e) { return new Set(); }
+}
+// Year, month, day and the rest of the start of a game; a start that is not a date goes under '?'
+function splitDate(g) { const m = /^(\d{4})-(\d\d)-(\d\d) (.+)$/.exec(g.started); return m ? m.slice(1) : ['?', '?', '?', g.started]; }
+// The groups a game is in, outermost first: '2027', '2027-01', '2027-01-01'
+function groupKeys(g) { const [y, m, d] = splitDate(g); return [y, y + '-' + m, y + '-' + m + '-' + d]; }
+// The groups open at first: those of the newest game that is not hidden
+function openNewest(games, hidden) { const g = games.find(g => !hidden.has(g.page)); return new Set(g ? groupKeys(g) : []); }
+function countGames(games) {
+  const c = { n: games.length, win: 0, loss: 0, none: 0 };
+  for (const g of games) c[g.result in c ? g.result : 'none']++;
+  return c;
+}
+function textCount(c) {
+  const parts = ['win', 'loss', 'none'].filter(k => c[k]).map(k => T('i_count_' + k, { n: c[k] })).join(T('i_count_sep'));
+  return T('i_count', { games: T(c.n === 1 ? 'i_games_one' : 'i_games', { n: c.n }), parts });
+}
+// The rows of the list. games are newest first. A row is {cells, game, hidden} for a game or {cells, game: null} for a closed group.
+// cells holds the year, month and day cell, down to the closed group when there is one: {key, label, open, count}
+// on the first row of that group, null on the rows after it.
+function listRows(games, hidden, showAll, open) {
+  const shown = games.filter(g => showAll || !hidden.has(g.page)), rows = [], seen = new Set();
+  for (const g of shown) {
+    const keys = groupKeys(g), labels = splitDate(g), cells = [];
+    let closed = -1;
+    for (let i = 0; i < 3 && closed < 0; i++) {
+      const first = !seen.has(keys[i]);
+      seen.add(keys[i]);
+      cells.push(first ? { key: keys[i], label: labels[i], open: open.has(keys[i]), count: countGames(shown.filter(o => groupKeys(o)[i] === keys[i])) } : null);
+      if (!open.has(keys[i])) closed = i;
+    }
+    if (closed < 0) rows.push({ cells, game: g, hidden: hidden.has(g.page) });
+    else if (cells[closed]) rows.push({ cells, game: null });
+  }
+  return rows;
+}
+let HIDDEN = readHidden(), SHOW_HIDDEN = false, OPEN = openNewest(GAMES, HIDDEN);
 function render() {
   document.title = T('index_title');
-  const head = `<tr><th>${T('i_started')}</th><th>${T('i_map')}</th><th class="n">${T('i_time')}</th><th>${T('i_result')}</th><th>${esc(T('i_players'))}</th></tr>`;
-  document.getElementById('games').innerHTML = head + GAMES.map(g => {
+  const th = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}>${key ? esc(T(key)) : ''}</th>`;
+  const head = `<tr>${th('i_year')}${th('i_month')}${th('i_day')}${th('i_started')}${th('i_map')}${th('i_time', 'n')}${th('i_result')}${th('i_players')}${th()}</tr>`;
+  const grp = c => !c ? '<td></td>' : `<td class="grp" data-key="${esc(c.key)}">${esc(c.label)} ${c.open ? '▲' : '△'}${c.open ? `<div class="dim">${esc(textCount(c.count))}</div>` : ''}</td>`;
+  document.getElementById('games').innerHTML = head + listRows(GAMES, HIDDEN, SHOW_HIDDEN, OPEN).map(r => {
+    const cells = r.cells.map(grp).join(''), g = r.game;
+    if (!g) {
+      const c = r.cells[r.cells.length - 1];
+      return `<tr>${cells}<td class="cnt n dim" data-key="${esc(c.key)}" colspan="${COLUMNS - r.cells.length}">${esc(textCount(c.count))}</td></tr>`;
+    }
     const nm = k => (g.names[LANG] || {})[k] ?? (g.names.en || {})[k] ?? k, page = esc(g.page) + '#lang=' + LANG;
     const players = g.players.map(p => `<span class="dot" style="background:${esc(p.color)}"></span><span class="${p.alive ? '' : 'out'}">${esc(p.name)}</span> <span class="dim">(${esc(nm(p.civ))})</span> ${p.kills} / ${p.lost} · ${p.razings} / ${p.razed}`).join('<br>');
     const sec = Math.floor(g.duration / 1000);
-    return `<tr class="game" onclick="location.href='${page}'"><td><a href="${page}">${esc(g.started)}</a></td><td>${esc(nm(g.map))}</td><td class="n">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</td><td>${esc(T('result_' + g.result))}</td><td>${players}</td></tr>`;
+    return `<tr class="game${r.hidden ? ' hid' : ''}" data-href="${page}">${cells}<td><a href="${page}">${esc(splitDate(g)[3])}</a></td><td>${esc(nm(g.map))}</td><td class="n">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</td><td>${esc(T('result_' + g.result))}</td><td>${players}</td><td class="n"><button data-page="${esc(g.page)}">${esc(T(r.hidden ? 'i_unhide' : 'i_hide'))}</button></td></tr>`;
   }).join('');
-  document.getElementById('foot').textContent = T('i_foot', { n: GAMES.length });
+  const hidden = GAMES.filter(g => HIDDEN.has(g.page)).length;
+  document.getElementById('foot').textContent = T('i_foot', { n: GAMES.length - (SHOW_HIDDEN ? 0 : hidden) }) + (hidden ? T('i_foot_hidden', { n: hidden }) : '');
+  document.getElementById('hidden-count').textContent = hidden ? `(${hidden})` : '';
 }
+function toggleGroup(key) { if (!OPEN.delete(key)) OPEN.add(key); render(); }
+function hideGame(page, on) {
+  if (on) HIDDEN.add(page); else HIDDEN.delete(page);
+  try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...HIDDEN])); } catch (e) {}
+  render();
+}
+function showHidden(on) { SHOW_HIDDEN = on; render(); }
+document.getElementById('games').onclick = e => {
+  const button = e.target.closest('button[data-page]'), group = e.target.closest('[data-key]'), row = e.target.closest('tr.game');
+  if (button) hideGame(button.dataset.page, !HIDDEN.has(button.dataset.page));
+  else if (group) toggleGroup(group.dataset.key);
+  else if (row && !e.target.closest('a')) location.href = row.dataset.href;
+};
+document.getElementById('show-hidden').onchange = e => showHidden(e.target.checked);
 langMenu(document.getElementById('lang'), render);
 </script>
 </body></html>
