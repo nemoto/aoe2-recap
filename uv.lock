@@ -10,7 +10,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/70/be/969138fe00587cd41
 
 [[package]]
 name = "aoe2-recap"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "mgz" },

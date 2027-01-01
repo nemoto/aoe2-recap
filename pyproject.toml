@@ -1,6 +1,6 @@
 [project]
 name = "aoe2-recap"
-version = "0.2.1"
+version = "0.3.0"
 description = "Record Age of Empires II: DE games with an XS script and build post-game reports"
 readme = "README.md"
 license = "MIT"
