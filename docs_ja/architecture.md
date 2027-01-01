@@ -104,7 +104,7 @@ sequenceDiagram
     cli->>cli: pair each game with its replay file (same map, start time)
     cli->>cli: copy both to logs/, move the original to logs/raw/
     cli->>analyze: build the report data
-    analyze->>reader: map, players, resignations from the replay file
+    analyze->>reader: map, players, defeats from the replay file
     analyze->>names: names for every language file
     cli->>cli: write reports/<game>.html, <game>.json, index.html
     cli->>Player: open reports/index.html in the browser
@@ -114,7 +114,7 @@ sequenceDiagram
 
 ### データ
 
-- 位置、体力、ターゲット、消滅時刻の情報源はログだけである。リプレイファイルは、地形、森、資源、プレイヤー名、文明、降参を提供する。
+- 位置、体力、ターゲット、消滅時刻の情報源はログだけである。リプレイファイルは、地形、森、資源、プレイヤー名、文明、敗北を提供する。敗北は、降参(リプレイファイルの中のアクション)か、滅亡(リプレイファイルの中の、プレイヤーの記号で始まるチャットの行)である。ログのプレイヤー記録の生存フラグが1から0に変わることが、終了より前に倒れたプレイヤーの裏付けになる。
 - レポートのデータは表示用の文字列を持たない。名前はキー(英語名、または名前テーブルに無いオブジェクトでは`#<番号>`)であり、`names`テーブルがキーを各言語の名前に対応づける。イベントは種類と引数の組である。ページが、選ばれた言語ファイルを使ってそれらを文字列に変える。
 - ページはすべての言語テーブルを埋め込んでいるので、言語の切り替えに再生成は要らない。
 

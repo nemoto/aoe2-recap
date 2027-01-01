@@ -18,3 +18,14 @@
 - **Expected result**:
     - One command, `view`, takes the player from the end of a game to the report.
 - 遷移: QA02 着手 2026-12-31 -- work started
+
+### QF03: count a conquest as a defeat
+
+- **Business requirements**: none changed
+- **Background**: A game that ended with the last opponent conquered was listed as "No result recorded". Only resignations were counted as defeats.
+- **Changes**:
+    - A conquered player is counted as defeated: the chat line of the replay file that starts with the player mark, and the alive flag of the log going from 1 to 0.
+    - The rule for the result stays the same: lost when the player is defeated, won when every opponent is defeated.
+- **Expected result**:
+    - Games won by conquest are listed as won. Reports built earlier change after `aoe2-recap rebuild`.
+- 遷移: QF03 着手 2027-01-01 -- work started
