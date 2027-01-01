@@ -127,10 +127,18 @@ def test_gatherers_include_fishing_ships_that_have_a_target():
 
 
 def test_stock_is_the_sum_of_the_four_resources_of_the_last_record():
-    """QA06 AC-1-3: food + wood + gold + stone; 0 before the first record."""
-    plog = {1: [_record(20_000, food=100, wood=50, gold=30, stone=20), _record(50_000, food=10)]}
+    """QA06 AC-1-3: food + wood + gold + stone of the last record at or before the moment."""
+    plog = {1: [_record(0, food=100, wood=50, gold=30, stone=20), _record(50_000, food=10)]}
 
-    assert _measure(plog=plog)['stock'] == {'1': [0, 200, 10], '2': [0, 0, 0]}
+    assert _measure(plog=plog)['stock'] == {'1': [200, 200, 10], '2': [0, 0, 0]}
+
+
+def test_the_first_moment_is_read_at_the_first_player_record():
+    """QA06 AC-1-8: the log holds nothing at 0:00, so the first value is what the first records show."""
+    plog = {1: [_record(18_000, food=200)], 2: [_record(18_000, food=200)]}
+    got = _measure([_unit(t0=1_000), _unit(t0=20_000)], [_building('Town Center', t0=1_000, done=1_000)], plog)
+
+    assert got['stock']['1'] == [200, 200, 200] and got['army']['1'] == [135, 270, 270] and got['civ']['1'] == [1, 1, 1]
 
 
 @pytest.mark.parametrize('stock, expected', [((180, 0, 60, 0), 3), ((6000, 0, 2000, 0), 4), ((0, 0, 0, 0), 0), ((59, 0, 500, 0), 0)])
