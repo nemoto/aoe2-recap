@@ -1,5 +1,5 @@
 from aoe2_recap import logfile
-from aoe2_recap.analyze import _build_state, _clusters, _flat, read_log
+from aoe2_recap.analyze import _build_state, _clusters, _defeats, _flat, _result, read_log
 
 NEVER = 10 ** 9
 FULL_200 = [(0, 200)]
@@ -109,3 +109,83 @@ def test_read_log_returns_header_player_values_attacks_and_end_time(tmp_path):
     assert [(t, v['food']) for t, v in players[1]] == [(0, 200)]
     assert attacks == [(3000, 7, 9)]
     assert end == 3000
+
+
+class _Resign:
+    name = 'RESIGN'
+
+
+class _Move:
+    name = 'MOVE'
+
+
+def _alive(*flags):
+    return [(i * 12000, {'alive': flag}) for i, flag in enumerate(flags)]
+
+
+def test_defeats_takes_a_resignation_from_the_replay_actions():
+    """QF03: a RESIGN action is a defeat at its time; other actions and unknown players are not."""
+    body = [(1000, 'action', (_Move(), {'player_id': 2})), (5000, 'action', (_Resign(), {'player_id': 2})),
+            (6000, 'action', (_Resign(), {'player_id': 7}))]
+
+    assert _defeats(body, {}, {1, 2}) == {2: 5000}
+
+
+def test_defeats_takes_a_chat_line_that_starts_with_the_player_mark():
+    """QF03: the game announces a conquered player with a chat line that starts with the player mark."""
+    body = [(90000, 'chat', '<player_id,3,-1> が敗北しました。')]
+
+    assert _defeats(body, {}, {1, 2, 3}) == {3: 90000}
+
+
+def test_defeats_ignores_chat_lines_with_something_before_the_player_mark():
+    """QF03: age-up notices, attack warnings and the player's own chat are not defeats."""
+    body = [(1000, 'chat', '@#2<player_id,2,-1> が領主の時代に進化しました。'),
+            (2000, 'chat', '<YELLOW>--警告: 4 <player_id,2,-1>から攻撃を受けています!!!--'),
+            (3000, 'chat', '@#11 nemo: <player_id,2,-1>'), (4000, 'chat', '<player_id,9,-1> が敗北しました。')]
+
+    assert _defeats(body, {}, {1, 2}) == {}
+
+
+def test_defeats_takes_the_alive_flag_of_the_log_when_it_drops():
+    """QF03: a player whose alive flag goes from 1 to 0 is defeated at the first record with 0."""
+    plog = {1: _alive(1, 1, 1), 2: _alive(1, 0, 0)}
+
+    assert _defeats([], plog, {1, 2}) == {2: 12000}
+
+
+def test_defeats_ignores_an_alive_flag_that_was_never_set():
+    """QF03: a flag that is 0 from the first record says nothing (a log that does not carry it)."""
+    assert _defeats([], {2: _alive(0, 0)}, {1, 2}) == {}
+
+
+def test_defeats_keeps_the_earliest_time_of_one_player():
+    """QF03: the chat line comes before the next log record; the earliest of the sources is the time."""
+    body = [(20000, 'chat', '<player_id,2,-1> が敗北しました。'), (30000, 'action', (_Resign(), {'player_id': 2}))]
+
+    assert _defeats(body, {2: _alive(1, 1, 0)}, {1, 2}) == {2: 20000}
+
+
+def _player(n, team, ai=True):
+    return dict(n=n, team=team, ai=ai)
+
+
+def test_result_is_a_win_when_every_foe_is_defeated():
+    """QF03: a game that ends with the last foe conquered is a win."""
+    players = [_player(1, 1, ai=False), _player(2, 2), _player(3, 3)]
+
+    assert _result(players, {2: 1000, 3: 2000}) == 'win'
+
+
+def test_result_is_a_loss_when_the_human_is_defeated():
+    """QF03: the human's defeat decides the game even when a foe fell earlier."""
+    players = [_player(1, 1, ai=False), _player(2, 2), _player(3, 3)]
+
+    assert _result(players, {2: 1000, 1: 2000}) == 'loss'
+
+
+def test_result_is_none_while_a_foe_is_left():
+    """QF03: with one foe still in the game there is no result; an ally's defeat does not count."""
+    players = [_player(1, 1, ai=False), _player(2, 1), _player(3, 3), _player(4, 4)]
+
+    assert _result(players, {2: 500, 3: 1000}) == 'none'
