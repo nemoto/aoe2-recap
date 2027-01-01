@@ -3,18 +3,21 @@
 <style>
   body { margin:0; background:#14161a; color:#e6e8eb; font:14px/1.5 -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
   header { padding:14px 20px; border-bottom:1px solid #2e333c; } h1 { font-size:18px; margin:0; }
-  main { padding:16px 20px; } table { border-collapse:collapse; width:100%; }
+  main { padding:16px 20px; overflow-x:auto; } table { border-collapse:collapse; width:100%; min-width:1220px; table-layout:fixed; }
   th { text-align:left; color:#9aa3ae; font-weight:600; font-size:12px; padding:6px 10px; border-bottom:1px solid #2e333c; }
-  td { padding:8px 10px; border-bottom:1px solid #23272e; vertical-align:top; }
+  td { padding:8px 10px; border-bottom:1px solid #23272e; vertical-align:top; overflow-wrap:anywhere; }
   tr.game { cursor:pointer; } tr.game:hover { background:#1d2026; }
   a { color:#7cb1ff; text-decoration:none; } .dim { color:#9aa3ae; font-size:12px; } .n { text-align:right; }
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } .out { text-decoration:line-through; color:#9aa3ae; }
   select, button { background:#2a2f38; color:#e6e8eb; border:1px solid #2e333c; border-radius:6px; padding:4px 10px; font:inherit; }
-  button { padding:1px 8px; font-size:12px; cursor:pointer; } .tools { float:right; } .tools label { margin-left:18px; }
-  td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { width:1%; padding-right:22px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
+  button { padding:1px 8px; font-size:12px; cursor:pointer; } button.in { margin-top:3px; padding:0 6px; font-size:11px; color:#9aa3ae; } .tools { float:right; } .tools label { margin-left:18px; }
+  td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { padding-right:14px; } td.grp .dim { white-space:normal; }
+  /* Fixed widths: opening and closing a group must not move the columns. The players take what is left;
+     in a narrow window the list scrolls sideways, so that the players keep some room */
+  th { box-sizing:border-box; } th.g { width:144px; } th.w1 { width:72px; } th.w2 { width:150px; } th.w3 { width:140px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
   tr.hid td:not(.grp) { opacity:.45; }
 </style></head><body>
-<header><span class="tools dim"><label><input type="checkbox" id="show-hidden" autocomplete="off"> <span data-i18n="i_show_hidden"></span> <span id="hidden-count"></span></label>
+<header><span class="tools dim"><button id="open-all" data-i18n="i_open_all"></button> <button id="close-all" data-i18n="i_close_all"></button><label><input type="checkbox" id="show-hidden" autocomplete="off"> <span data-i18n="i_show_hidden"></span> <span id="hidden-count"></span></label>
 <label><span data-i18n="language"></span> <select id="lang"></select></label></span><h1 data-i18n="index_title"></h1></header>
 <main><table id="games"></table><p class="dim" id="foot"></p></main>
 <script>
@@ -45,8 +48,9 @@ function textCount(c) {
   return T('i_count', { games: T(c.n === 1 ? 'i_games_one' : 'i_games', { n: c.n }), parts });
 }
 // The rows of the list. games are newest first. A row is {cells, game, hidden} for a game or {cells, game: null} for a closed group.
-// cells holds the year, month and day cell, down to the closed group when there is one: {key, label, open, count}
-// on the first row of that group, null on the rows after it.
+// cells holds the year, month and day cell, down to the closed group when there is one: {key, label, open, full, inner, count}
+// on the first row of that group, null on the rows after it. inner: the group has groups inside it (a year, a month);
+// full: it is open and so is every group inside it.
 function listRows(games, hidden, showAll, open) {
   const shown = games.filter(g => showAll || !hidden.has(g.page)), rows = [], seen = new Set();
   for (const g of shown) {
@@ -55,7 +59,11 @@ function listRows(games, hidden, showAll, open) {
     for (let i = 0; i < 3 && closed < 0; i++) {
       const first = !seen.has(keys[i]);
       seen.add(keys[i]);
-      cells.push(first ? { key: keys[i], label: labels[i], open: open.has(keys[i]), count: countGames(shown.filter(o => groupKeys(o)[i] === keys[i])) } : null);
+      if (first) {
+        const inside = shown.filter(o => groupKeys(o)[i] === keys[i]);
+        const full = open.has(keys[i]) && inside.every(o => groupKeys(o).slice(i + 1).every(k => open.has(k)));
+        cells.push({ key: keys[i], label: labels[i], open: open.has(keys[i]), full, inner: i < 2, count: countGames(inside) });
+      } else cells.push(null);
       if (!open.has(keys[i])) closed = i;
     }
     if (closed < 0) rows.push({ cells, game: g, hidden: hidden.has(g.page) });
@@ -75,8 +83,12 @@ let HIDDEN = readHidden(), SHOW_HIDDEN = false, OPEN = readOpen(GAMES, HIDDEN);
 function render() {
   document.title = T('index_title');
   const th = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}>${key ? esc(T(key)) : ''}</th>`;
-  const head = `<tr>${th('i_year')}${th('i_month')}${th('i_day')}${th('i_started')}${th('i_map')}${th('i_time', 'n')}${th('i_result')}${th('i_players')}${th()}</tr>`;
-  const grp = c => !c ? '<td></td>' : `<td class="grp" data-key="${esc(c.key)}">${esc(c.label)} ${c.open ? '▲' : '△'}${c.open ? `<div class="dim">${esc(textCount(c.count))}</div>` : ''}</td>`;
+  const head = `<tr>${th('i_year', 'g')}${th('i_month', 'g')}${th('i_day', 'g')}${th('i_started', 'w1')}${th('i_map', 'w2')}${th('i_time', 'n w1')}${th('i_result', 'w3')}${th('i_players')}${th('', 'w1')}</tr>`;
+  // The mark of a group: closed, open with a closed group inside, open with all inside open.
+  // U+FE0E keeps the right triangle a plain character where it would be drawn as an emoji
+  const mark = c => !c.open ? '▶\uFE0E' : c.full ? '▼' : '▽';
+  const inside = c => !(c.open && c.inner) ? '' : `<div><button class="in" data-${c.full ? 'fold' : 'inside'}="${esc(c.key)}">${esc(T(c.full ? 'i_close_inside' : 'i_open_inside'))}</button></div>`;
+  const grp = c => !c ? '<td></td>' : `<td class="grp" data-key="${esc(c.key)}">${mark(c)} ${esc(c.label)}${c.open ? `<div class="dim">${esc(textCount(c.count))}</div>` : ''}${inside(c)}</td>`;
   document.getElementById('games').innerHTML = head + listRows(GAMES, HIDDEN, SHOW_HIDDEN, OPEN).map(r => {
     const cells = r.cells.map(grp).join(''), g = r.game;
     if (!g) {
@@ -93,13 +105,30 @@ function render() {
   document.getElementById('hidden-count').textContent = hidden ? `(${hidden})` : '';
   document.getElementById('show-hidden').checked = SHOW_HIDDEN;  // the browser may bring back an old tick
 }
-// Open a closed group, or close an open one together with the groups inside it
-function toggleGroup(key) {
-  if (OPEN.has(key)) { for (const k of [...OPEN]) if (k === key || k.startsWith(key + '-')) OPEN.delete(k); }
-  else OPEN.add(key);
+// Every change of the open groups ends here: keep them for the tab and draw the list
+function keepOpen() {
   try { sessionStorage.setItem(OPEN_KEY, JSON.stringify({ newest: GAMES.length ? GAMES[0].page : null, open: [...OPEN] })); } catch (e) {}
   render();
 }
+// Close an open group together with the groups inside it, or open a closed one down to its newest day:
+// the newest game of the group that is shown is what the click is most often after
+function toggleGroup(key) {
+  if (OPEN.has(key)) { OPEN.delete(key); closeInside(key); return; }
+  const newest = GAMES.find(g => (SHOW_HIDDEN || !HIDDEN.has(g.page)) && groupKeys(g).includes(key));
+  const keys = newest ? groupKeys(newest) : [];
+  for (const k of [key, ...keys.slice(keys.indexOf(key) + 1)]) OPEN.add(k);
+  keepOpen();
+}
+// Open a group and every group inside it
+function openInside(key) {
+  OPEN.add(key);
+  for (const g of GAMES) { const keys = groupKeys(g), i = keys.indexOf(key); if (i >= 0) for (const k of keys.slice(i + 1)) OPEN.add(k); }
+  keepOpen();
+}
+// Close the groups inside a group; the group itself stays as it is
+function closeInside(key) { for (const k of [...OPEN]) if (k.startsWith(key + '-')) OPEN.delete(k); keepOpen(); }
+function openAll() { for (const g of GAMES) for (const k of groupKeys(g)) OPEN.add(k); keepOpen(); }
+function closeAll() { OPEN.clear(); keepOpen(); }
 function hideGame(page, on) {
   HIDDEN = readHidden();  // another tab may have hidden games since this page was loaded
   if (on) HIDDEN.add(page); else HIDDEN.delete(page);
@@ -108,12 +137,17 @@ function hideGame(page, on) {
 }
 function showHidden(on) { SHOW_HIDDEN = on; render(); }
 document.getElementById('games').onclick = e => {
-  const button = e.target.closest('button[data-page]'), group = e.target.closest('[data-key]'), row = e.target.closest('tr.game');
+  const button = e.target.closest('button[data-page]'), inside = e.target.closest('button[data-inside]'), fold = e.target.closest('button[data-fold]');
+  const group = e.target.closest('[data-key]'), row = e.target.closest('tr.game');
   if (button) hideGame(button.dataset.page, !HIDDEN.has(button.dataset.page));
+  else if (inside) openInside(inside.dataset.inside);
+  else if (fold) closeInside(fold.dataset.fold);
   else if (group) toggleGroup(group.dataset.key);
   else if (row && !e.target.closest('a')) location.href = row.dataset.href;
 };
 document.getElementById('show-hidden').onchange = e => showHidden(e.target.checked);
+document.getElementById('open-all').onclick = openAll;
+document.getElementById('close-all').onclick = closeAll;
 langMenu(document.getElementById('lang'), render);
 </script>
 </body></html>

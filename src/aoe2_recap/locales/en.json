@@ -105,5 +105,9 @@
   "i_count_loss": "{n} lost",
   "i_count_none": "{n} no result",
   "i_foot_hidden": " {n} hidden.",
+  "i_open_all": "Open all",
+  "i_close_all": "Close all",
+  "i_open_inside": "Open all inside",
+  "i_close_inside": "Close inside",
   "top": "TOP"
 }
