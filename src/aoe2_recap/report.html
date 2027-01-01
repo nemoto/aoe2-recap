@@ -95,7 +95,7 @@
     </section>
   </div>
   <section class="panel" id="power-panel" style="grid-column:1 / -1">
-    <label style="float:right"><span data-i18n="pmode"></span> <select id="pmode"><option value="bar" data-i18n="pmode_bar"></option><option value="pie" data-i18n="pmode_pie"></option></select></label>
+    <label style="float:right"><span data-i18n="pmode"></span> <select id="pmode"><option value="pie" data-i18n="pmode_pie"></option><option value="bar" data-i18n="pmode_bar"></option></select></label>
     <h2 id="h-power"></h2>
     <div id="power"></div>
   </section>
@@ -403,7 +403,7 @@ $('fit').onclick = cv.ondblclick;
 // player and time step (and one more for the end of the game); territory comes from TERR, counted once a minute below.
 const POWER_KEY = 'aoe2-recap-power', POWER_KEYS = ['overall', 'terr', 'army', 'econ', 'mil', 'civ', 'offense'];
 const TERR = {};
-let powerMode = (() => { try { return localStorage.getItem(POWER_KEY) == 'pie' ? 'pie' : 'bar'; } catch (e) { return 'bar'; } })();
+let powerMode = (() => { try { return localStorage.getItem(POWER_KEY) == 'bar' ? 'bar' : 'pie'; } catch (e) { return 'pie'; } })();
 // {player: value} -> {player: share}; null when the values are 0 for all players
 function powerShare(values) {
   const sum = D.players.reduce((a, p) => a + (values[p.n] || 0), 0), s = {};
@@ -434,7 +434,7 @@ function powerAt(t) {
 function powerHtml(rows, mode) {
   const parts = r => D.players.filter(p => r.share && r.share[p.n] > 0).map(p => [p, r.share[p.n], esc(T('p_tip', { player: p.name, pct: Math.round(r.share[p.n] * 100) }) + r.tip[p.n])]);
   const label = r => `data-tip="${esc(T('p_d_' + r.key))}">${esc(T('p_' + r.key))}`;
-  if (mode != 'pie') return rows.map(r => `<div class="pw k-${r.key}"><span class="pl" ${label(r)}</span><span class="pb">` +
+  if (mode == 'bar') return rows.map(r => `<div class="pw k-${r.key}"><span class="pl" ${label(r)}</span><span class="pb">` +
     parts(r).map(([p, s, tip]) => `<i style="width:${(s * 100).toFixed(2)}%;background:${esc(p.color)}" data-tip="${tip}">${s >= .08 ? Math.round(s * 100) + '%' : ''}</i>`).join('') + '</span></div>').join('');
   const xy = a => `${Math.sin(a * 2 * Math.PI).toFixed(4)} ${(-Math.cos(a * 2 * Math.PI)).toFixed(4)}`;
   return '<div class="pies">' + rows.map(r => {
@@ -458,7 +458,7 @@ function drawPower(t) {
   if (id != powerDrawn) { powerDrawn = id; el.innerHTML = powerHtml(powerAt(t), powerMode); }
 }
 function setPowerMode(mode) {
-  powerMode = mode == 'pie' ? 'pie' : 'bar';
+  powerMode = mode == 'bar' ? 'bar' : 'pie';
   try { localStorage.setItem(POWER_KEY, powerMode); } catch (e) {}
   drawPower(now);
 }

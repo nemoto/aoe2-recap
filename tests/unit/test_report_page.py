@@ -177,23 +177,23 @@ def test_the_panel_is_written_again_only_when_the_step_the_form_or_the_language_
     """QA06 AC-1-8: playback calls drawPower() on every frame; the panel is rewritten once per time step."""
     data = _data(army=([300, 100, 100, 100], [100] * 4))
     seen = panel("(() => { const el = $('power'), out = []; for (const t of [0, 10000, 30000, 30001, 90000]) { el.innerHTML = ''; drawPower(t); out.push(el.innerHTML != ''); } "
-                 "el.innerHTML = ''; setPowerMode('pie'); out.push(el.innerHTML.includes('<svg')); el.innerHTML = ''; LANG = 'ja'; drawPower(90000); out.push(el.innerHTML.includes('軍隊力')); return out; })()", data)
+                 "el.innerHTML = ''; setPowerMode('bar'); out.push(el.innerHTML.includes('pw k-army')); el.innerHTML = ''; LANG = 'ja'; drawPower(90000); out.push(el.innerHTML.includes('軍隊力')); return out; })()", data)
 
     assert seen == [True, False, True, False, True, True, True]
 
 
 def test_the_form_is_kept_by_the_browser(panel):
-    """QA06 AC-2-2: bars at first; the chosen form is written under one key and read by the next page."""
-    first, kept = panel("[powerMode, (setPowerMode('pie'), localStorage.data)]")
+    """QA06 AC-2-1, AC-2-2: pie charts at first; the chosen form is written under one key and read by the next page."""
+    first, kept = panel("[powerMode, (setPowerMode('bar'), localStorage.data)]")
 
-    assert first == 'bar' and kept == {'aoe2-recap-power': 'pie'}
-    assert panel('powerMode', storage={'aoe2-recap-power': 'pie'}) == 'pie'
+    assert first == 'pie' and kept == {'aoe2-recap-power': 'bar'}
+    assert panel('powerMode', storage={'aoe2-recap-power': 'bar'}) == 'bar'
 
 
 @pytest.mark.parametrize('kept', ['', 'donut', '{"a":1}'])
-def test_a_kept_form_that_cannot_be_read_means_bars(panel, kept):
-    """QA06 AC-2-2: anything but the pie form is bars."""
-    assert panel('powerMode', storage={'aoe2-recap-power': kept}) == 'bar'
+def test_a_kept_form_that_cannot_be_read_means_pie_charts(panel, kept):
+    """QA06 AC-2-2: anything but the bar form is pie charts."""
+    assert panel('powerMode', storage={'aoe2-recap-power': kept}) == 'pie'
 
 
 def test_data_without_the_measures_draws_no_panel(panel):

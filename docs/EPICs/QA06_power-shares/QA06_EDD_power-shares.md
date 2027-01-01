@@ -58,7 +58,7 @@ The script of the report page (between the marks `// ---- power ----` and `// --
 - `powerAt(t) -> [{key, share, tip}]` for the keys `overall`, `terr`, `army`, `econ`, `mil`, `civ`, `offense`: `share` maps a player number to a share (0 to 1), or is `null` when the measure is 0 for all players; `tip` maps a player number to the text of the value behind the share.
 - `powerHtml(rows, mode) -> HTML`: bars (`mode` `bar`) or pie charts (`pie`). Every part carries `data-tip` (player, percent, value).
 - `drawPower(t)`: writes the panel when the time step, the form or the language has changed.
-- The form is kept under `aoe2-recap-power` in local storage; any value but `pie` means bars.
+- The form is kept under `aoe2-recap-power` in local storage; any value but `bar` means pie charts.
 
 ---
 
@@ -88,7 +88,7 @@ The script of the report page (between the marks `// ---- power ----` and `// --
 | AC-1-8 | unit (page), human | Order of the measures; the value at a time step and at the end of the game; the tips. The place of the panel, following the slider and the hover: in a browser. |
 | AC-1-9 | commands, human | A built report carries `power` and still refers to nothing outside itself. The size of a real report: by hand. |
 | AC-2-1 | unit (page), human | Bars and pie charts from the same rows; an empty measure in both forms. The look: in a browser. |
-| AC-2-2 | unit (page) | The kept form is read; a broken value means bars. |
+| AC-2-2 | unit (page) | The kept form is read; a broken value means pie charts. |
 | AC-3-1 | human | Reading the notes and the documents. |
 | AC-3-2 | unit | The existing test that compares the keys of the language files. |
 

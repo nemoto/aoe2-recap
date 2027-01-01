@@ -77,8 +77,8 @@ The same players as E01.
 
 | ID | Criterion | Judged by |
 | :--- | :--- | :--- |
-| AC-2-1 | The panel shows horizontal bars stacked to 100%, one under the other, when the page is loaded. The switch changes the panel to one pie chart per measure, side by side, and back. Both forms show the same shares. | machine (the look: human) |
-| AC-2-2 | The form chosen is kept by the browser (local storage, key `aoe2-recap-power`), so that the next report opens in the same form. A kept value that cannot be read means bars. | machine |
+| AC-2-1 | The panel shows one pie chart per measure, side by side, when the page is loaded. The switch changes the panel to horizontal bars stacked to 100%, one under the other, and back. Both forms show the same shares. | machine (the look: human) |
+| AC-2-2 | The form chosen is kept by the browser (local storage, key `aoe2-recap-power`), so that the next report opens in the same form. A kept value that cannot be read means pie charts. | machine |
 
 ### US-3: Documents and notes
 * **Acceptance criteria:**

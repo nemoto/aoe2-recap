@@ -27,7 +27,7 @@ Zoom in on a battle and watch it unit by unit:
 ## What you get
 
 - A map of the game with a time slider and playback: units, buildings, territory, battles
-- Each player's share of power at the time shown on the map, in seven measures (overall, territory, army, economy, military and civil production, offense), as bars or pie charts
+- Each player's share of power at the time shown on the map, in seven measures (overall, territory, army, economy, military and civil production, offense), as pie charts or bars
 - Lists of battles and events, charts of population, armies, kills and resources, and a breakdown of everything that was made and lost
 - A list of all recorded games, folded by year, month and day, with the number of games won and lost. Games you do not want to see can be hidden
 - Pages in English or Japanese, switched in the page
