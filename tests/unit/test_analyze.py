@@ -131,18 +131,26 @@ def test_defeats_takes_a_resignation_from_the_replay_actions():
     assert _defeats(body, {}, {1, 2}) == {2: 5000}
 
 
-def test_defeats_takes_a_chat_line_that_starts_with_the_player_mark():
-    """QF03: the game announces a conquered player with a chat line that starts with the player mark."""
-    body = [(90000, 'chat', '<player_id,3,-1> が敗北しました。')]
+def test_defeats_takes_a_chat_line_that_starts_with_the_player_mark_when_the_game_ends():
+    """QF03: the game announces the last conquered player with a chat line that starts with the player mark, then ends."""
+    body = [(90000, 'chat', '<player_id,3,-1> が敗北しました。'), (90000, 'end', None)]
 
     assert _defeats(body, {}, {1, 2, 3}) == {3: 90000}
+
+
+def test_defeats_ignores_an_unconfirmed_chat_line_that_starts_with_the_player_mark():
+    """QF03: a line of that shape far from the end, with the alive flag still 1, is some other announcement."""
+    body = [(20000, 'chat', '<player_id,2,-1> started building a Wonder!'), (90000, 'end', None)]
+
+    assert _defeats(body, {2: _alive(1, 1, 1)}, {1, 2}) == {}
 
 
 def test_defeats_ignores_chat_lines_with_something_before_the_player_mark():
     """QF03: age-up notices, attack warnings and the player's own chat are not defeats."""
     body = [(1000, 'chat', '@#2<player_id,2,-1> が領主の時代に進化しました。'),
             (2000, 'chat', '<YELLOW>--警告: 4 <player_id,2,-1>から攻撃を受けています!!!--'),
-            (3000, 'chat', '@#11 nemo: <player_id,2,-1>'), (4000, 'chat', '<player_id,9,-1> が敗北しました。')]
+            (3000, 'chat', '@#11 nemo: <player_id,2,-1>'), (4000, 'chat', '<player_id,9,-1> が敗北しました。'),
+            (4000, 'end', None)]
 
     assert _defeats(body, {}, {1, 2}) == {}
 
@@ -160,7 +168,7 @@ def test_defeats_ignores_an_alive_flag_that_was_never_set():
 
 
 def test_defeats_keeps_the_earliest_time_of_one_player():
-    """QF03: the chat line comes before the next log record; the earliest of the sources is the time."""
+    """QF03: the chat line comes before the log record that confirms it; the earliest of the sources is the time."""
     body = [(20000, 'chat', '<player_id,2,-1> が敗北しました。'), (30000, 'action', (_Resign(), {'player_id': 2}))]
 
     assert _defeats(body, {2: _alive(1, 1, 0)}, {1, 2}) == {2: 20000}

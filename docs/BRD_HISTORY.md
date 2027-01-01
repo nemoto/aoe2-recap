@@ -24,7 +24,7 @@
 - **Business requirements**: none changed
 - **Background**: A game that ended with the last opponent conquered was listed as "No result recorded". Only resignations were counted as defeats.
 - **Changes**:
-    - A conquered player is counted as defeated: the chat line of the replay file that starts with the player mark, and the alive flag of the log going from 1 to 0.
+    - A conquered player is counted as defeated. The signs are the chat line of the replay file that starts with the player mark, confirmed by the alive flag of the log going from 1 to 0 or by the game ending right after the line.
     - The rule for the result stays the same: lost when the player is defeated, won when every opponent is defeated.
 - **Expected result**:
     - Games won by conquest are listed as won. Reports built earlier change after `aoe2-recap rebuild`.
