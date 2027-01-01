@@ -105,5 +105,9 @@
   "i_count_loss": "{n}敗",
   "i_count_none": "{n}不明",
   "i_foot_hidden": "非表示 {n} 対戦。",
+  "i_open_all": "すべて開く",
+  "i_close_all": "すべて閉じる",
+  "i_open_inside": "中を全部開く",
+  "i_close_inside": "中を閉じる",
   "top": "TOP"
 }

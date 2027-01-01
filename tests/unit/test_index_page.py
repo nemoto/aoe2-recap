@@ -31,8 +31,8 @@ globalThis.sessionStorage = store(JSON.parse(session));
 globalThis.location = { hash: '#lang=' + lang, href: '' };
 globalThis.history = { replaceState() {} };
 globalThis.TABLE = () => els.games.innerHTML;
-// The text of each row, cells joined by '|', so that a test reads like the page
-globalThis.ROWS = () => els.games.innerHTML.split('</tr>').filter(Boolean).map(r =>
+// The text of each row, cells joined by '|', so that a test reads like the page (without the open-all buttons of the groups)
+globalThis.ROWS = () => els.games.innerHTML.replace(/<button class="in"[^>]*>[^<]*<\/button>/g, '').split('</tr>').filter(Boolean).map(r =>
   r.split(/<\/t[dh]>/).slice(0, -1).map(c => c.replace(/<br>|<\/div>|<div[^>]*>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()).join('|'));
 vm.runInThisContext(src);
 console.log(JSON.stringify(vm.runInThisContext(expr)));
@@ -96,7 +96,7 @@ def test_closed_rows_show_the_date_down_to_their_level_and_the_count(page):
     rows = page("toggleGroup('2026'), toggleGroup('2026-12'), ROWS()")
 
     assert rows[3:] == [
-        '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▼ 12 2 games (1 won, 1 no result)|▶\ufe0e 31|1 game (1 no result)',
+        '▽ 2026 3 games (1 won, 1 lost, 1 no result)|▽ 12 2 games (1 won, 1 no result)|▶\ufe0e 31|1 game (1 no result)',
         '||▶\ufe0e 30|1 game (1 won)',
         '|▶\ufe0e 11|1 game (1 lost)',
     ]
@@ -106,7 +106,7 @@ def test_a_click_on_an_open_group_closes_it(page):
     """QA04 AC-1-3: the newest month closed: its row shows year and month, and the days under it are gone."""
     rows = page("toggleGroup('2027-01'), ROWS()")
 
-    assert rows[1:] == ['▼ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)', '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)']
+    assert rows[1:] == ['▽ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)', '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)']
 
 
 def test_the_mark_of_a_group_points_down_when_open_and_right_when_closed(page):
@@ -122,7 +122,7 @@ def test_closing_a_group_closes_the_groups_inside_it(page):
     """QA04 AC-1-3: a year closed and opened again shows its months closed."""
     rows = page("toggleGroup('2027'), toggleGroup('2027'), ROWS()")
 
-    assert rows[1] == '▼ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)'
+    assert rows[1] == '▽ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)'
 
 
 def test_open_groups_are_kept_for_the_tab_only(page):
@@ -137,8 +137,8 @@ def test_coming_back_in_the_same_tab_finds_the_groups_as_they_were(page):
     """QA04 AC-1-5: a page loaded with the groups kept for the tab opens those, not the newest day."""
     rows = page('ROWS()', session={'aoe2-recap-open': json.dumps({'newest': NEWEST, 'open': ['2026', '2026-11']})})
 
-    assert rows[1:] == ['▶\ufe0e 2027|2 games (1 won, 1 lost)', '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▶\ufe0e 12|2 games (1 won, 1 no result)',
-                        '|▼ 11 1 game (1 lost)|▶\ufe0e 02|1 game (1 lost)']
+    assert rows[1:] == ['▶\ufe0e 2027|2 games (1 won, 1 lost)', '▽ 2026 3 games (1 won, 1 lost, 1 no result)|▶\ufe0e 12|2 games (1 won, 1 no result)',
+                        '|▽ 11 1 game (1 lost)|▶\ufe0e 02|1 game (1 lost)']
 
 
 @pytest.mark.parametrize('kept', [json.dumps({'newest': 'older.html', 'open': ['2026']}), 'not json', '[]', json.dumps({'newest': NEWEST})])
@@ -153,7 +153,7 @@ def test_changing_the_language_keeps_the_open_groups(page):
     """QA04 AC-1-5: the list is drawn again in the other language with the same groups open."""
     rows = page("toggleGroup('2027-01-01'), LANG = 'ja', render(), ROWS()", lang='en')
 
-    assert rows[1:] == ['▼ 2027 2戦 (1勝1敗)|▼ 01 2戦 (1勝1敗)|▶\ufe0e 01|2戦 (1勝1敗)', '▶\ufe0e 2026|3戦 (1勝1敗1不明)']
+    assert rows[1:] == ['▽ 2027 2戦 (1勝1敗)|▽ 01 2戦 (1勝1敗)|▶\ufe0e 01|2戦 (1勝1敗)', '▶\ufe0e 2026|3戦 (1勝1敗1不明)']
 
 
 def test_a_game_row_links_to_its_report(page):
@@ -178,7 +178,7 @@ def test_a_group_with_only_hidden_games_is_not_shown(page):
     rows = page('ROWS()', storage={'aoe2-recap-hidden': json.dumps([NEWEST, SECOND])})
 
     assert rows[1:] == [
-        '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▼ 12 2 games (1 won, 1 no result)|▼ 31 1 game (1 no result)'
+        '▽ 2026 3 games (1 won, 1 lost, 1 no result)|▽ 12 2 games (1 won, 1 no result)|▼ 31 1 game (1 no result)'
         '|23:15|Coastal|10:00|No result recorded|nemo (Huns) 1 / 2 · 3 / 4|Hide',
         '||▶\ufe0e 30|1 game (1 won)',
         '|▶\ufe0e 11|1 game (1 lost)',
@@ -260,3 +260,70 @@ def test_a_game_without_a_date_is_listed_under_a_group_of_its_own(page):
     rows = page('ROWS()', games=[_game('2027-01-01 12:14') | {'started': 'unpaired'}])
 
     assert rows[1].startswith('▼ ? 1 game (1 won)|▼ ? 1 game (1 won)|▼ ? 1 game (1 won)|unpaired|Coastal|')
+
+
+def test_an_open_group_with_a_closed_group_inside_has_a_hollow_mark(page):
+    """QF05: hollow while something inside is closed, filled when all inside is open; an open day is always filled."""
+    rows = page("toggleGroup('2026'), toggleGroup('2026-11'), toggleGroup('2026-11-02'), ROWS()")
+
+    assert rows[3].startswith('▽ 2026 3 games (1 won, 1 lost, 1 no result)|▶\ufe0e 12|')
+    assert rows[4].startswith('|▼ 11 1 game (1 lost)|▼ 02 1 game (1 lost)|09:00|')
+
+
+def test_open_inside_opens_every_group_of_one_group(page):
+    """QF05: the button of an open year opens its months and days; the other years stay as they are."""
+    rows, table = page("toggleGroup('2027'), toggleGroup('2026'), openInside('2026'), [ROWS(), TABLE()]")
+
+    assert [r.split('|')[:4] for r in rows[1:]] == [
+        ['▶\ufe0e 2027', '2 games (1 won, 1 lost)'],
+        ['▼ 2026 3 games (1 won, 1 lost, 1 no result)', '▼ 12 2 games (1 won, 1 no result)', '▼ 31 1 game (1 no result)', '23:15'],
+        ['', '', '▼ 30 1 game (1 won)', '14:50'],
+        ['', '▼ 11 1 game (1 lost)', '▼ 02 1 game (1 lost)', '09:00'],
+    ]
+    assert '<button class="in" data-fold="2026">Close inside</button>' in table
+
+
+def test_open_inside_opens_a_closed_group_too(page):
+    """QF05: called for a closed group, it opens the group and all inside it."""
+    rows = page("openInside('2026-12'), toggleGroup('2026'), ROWS()")
+
+    assert [r.split('|')[:3] for r in rows[3:]] == [['▽ 2026 3 games (1 won, 1 lost, 1 no result)', '▼ 12 2 games (1 won, 1 no result)', '▼ 31 1 game (1 no result)'],
+                                                    ['', '', '▼ 30 1 game (1 won)'], ['', '▶\ufe0e 11', '1 game (1 lost)']]
+
+
+def test_close_inside_closes_the_groups_inside_and_leaves_the_group_open(page):
+    """QF05: the newest year stays open and shows its month closed."""
+    rows, table = page("closeInside('2027'), [ROWS(), TABLE()]")
+
+    assert rows[1] == '▽ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)'
+    assert '<button class="in" data-inside="2027">Open all inside</button>' in table
+
+
+def test_only_open_years_and_months_have_the_button(page):
+    """QF05: a day has no group inside it, and a closed group is opened by its label."""
+    table = page('TABLE()', lang='ja')
+
+    assert table.count('<button class="in"') == 2
+    assert '<button class="in" data-fold="2027">中を閉じる</button>' in table and '<button class="in" data-fold="2027-01">中を閉じる</button>' in table
+
+
+def test_open_all_and_close_all_work_on_the_whole_list(page):
+    """QF05: open all shows every game; close all leaves one row for each year."""
+    opened, closed = page('[(openAll(), ROWS()), (closeAll(), ROWS())]')
+
+    assert [r.split('|')[3] for r in opened[1:]] == ['12:14', '10:00', '23:15', '14:50', '09:00']
+    assert closed[1:] == ['▶\ufe0e 2027|2 games (1 won, 1 lost)', '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)']
+
+
+def test_open_all_is_kept_for_the_tab(page):
+    """QF05, QA04 AC-1-5: what the buttons open and close is kept like a click on a label."""
+    session = page("openAll(), closeInside('2026'), sessionStorage.data")
+
+    assert sorted(json.loads(session['aoe2-recap-open'])['open']) == ['2026', '2027', '2027-01', '2027-01-01']
+
+
+def test_the_buttons_at_the_top_are_wired(page):
+    """QF05: the two buttons at the top of the page call open all and close all."""
+    rows = page("document.getElementById('close-all').onclick(), document.getElementById('open-all').onclick(), ROWS()")
+
+    assert len(rows) == 6

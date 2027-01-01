@@ -41,12 +41,15 @@
     - A long list opens as a few rows, and the player chooses which games are in it.
 - 遷移: QA04 着手 2027-01-01 -- work started
 
-### QF05: marks of the list that change direction
+### QF05: marks of the list that change direction, and opening all
 
 - **Business requirements**: none changed
-- **Background**: In the list of games an open group was marked `▲` and a closed one `△`. The two differ only in their fill, so the state of a group was hard to see.
+- **Background**: In the list of games an open group was marked `▲` and a closed one `△`. The two differ only in their fill, so the state of a group was hard to see. An older game took three clicks to reach (year, month, day), and there was no way to open or close everything at once.
 - **Changes**:
-    - An open group is marked `▼` and a closed one `▶`, in front of the label. This replaces the marks named in the requirements of QA04 (AC-1-3).
+    - The mark is in front of the label: `▶` for a closed group, `▽` for an open group with a closed group inside it, `▼` for an open group with everything inside it open. This replaces the marks named in the requirements of QA04 (AC-1-3).
+    - An open year or month has a small button: "Open all inside" opens every group inside it, and "Close inside" closes them and leaves the group open.
+    - Two buttons at the top of the page open and close every group of the list.
+    - What these buttons open and close is kept for the tab like a click on a label (QA04 AC-1-5).
 - **Expected result**:
-    - Whether a group is open shows at a glance.
+    - Whether a group is open shows at a glance, and a whole year or the whole list opens with one click.
 - 遷移: QF05 着手 2027-01-01 -- work started
