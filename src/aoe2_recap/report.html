@@ -388,7 +388,7 @@ cv.onmousemove = e => {
     let best = null, bd = 12;
     for (let i = hits.length - 1; i >= 0; i--) { const d = Math.hypot(hits[i][0] - e.offsetX, hits[i][1] - e.offsetY); if (d < bd) { bd = d; best = hits[i]; } }
     const tip = $('tip');
-    if (best) { tip.textContent = best[2]; tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY + 12 + 'px'; tip.style.display = 'block'; } else tip.style.display = 'none';
+    if (best) showTip(e, best[2]); else tip.style.display = 'none';
     return;
   }
   const [x0, y0] = unproj(drag[0], drag[1]), [x1, y1] = unproj(e.offsetX, e.offsetY);
@@ -465,9 +465,17 @@ function setPowerMode(mode) {
 // ---- end of power ----
 if (!D.power) $('power-panel').style.display = 'none';
 $('pmode').value = powerMode; $('pmode').onchange = () => setPowerMode($('pmode').value);
+// Show the tip at the pointer: to the right and below, or on the other side where the window has no room
+function showTip(e, text) {
+  const tip = $('tip');
+  tip.textContent = text; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight, right = document.documentElement.clientWidth, bottom = document.documentElement.clientHeight;
+  const x = e.clientX + 12 + w > right ? e.clientX - 12 - w : e.clientX + 12, y = e.clientY + 12 + h > bottom ? e.clientY - 12 - h : e.clientY + 12;
+  tip.style.left = Math.max(4, x) + 'px'; tip.style.top = Math.max(4, y) + 'px';
+}
 $('power').onmousemove = e => {
   const el = e.target.closest('[data-tip]'), tip = $('tip');
-  if (el) { tip.textContent = el.dataset.tip; tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY + 12 + 'px'; tip.style.display = 'block'; } else tip.style.display = 'none';
+  if (el) showTip(e, el.dataset.tip); else tip.style.display = 'none';
 };
 $('power').onmouseleave = () => { $('tip').style.display = 'none'; };
 
