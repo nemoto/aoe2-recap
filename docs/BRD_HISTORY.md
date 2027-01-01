@@ -29,3 +29,14 @@
 - **Expected result**:
     - Games won by conquest are listed as won. Reports built earlier change after `aoe2-recap rebuild`.
 - 遷移: QF03 着手 2027-01-01 -- work started
+
+### QA04: fold the list of games by date
+
+- **Business requirements**: none changed (BR-13 and BR-15 still hold: nothing is deleted, and the list opens from disk without a server)
+- **Background**: The list showed one row per game and nothing else. With a few dozen games it was long, and games the player did not care about stayed in it.
+- **Changes**:
+    - The list is folded by year, month and day; the newest day is open when the list is opened. A closed group shows how many games it holds and how many were won and lost.
+    - A game can be hidden and shown again. The browser remembers the hidden games; no file is changed.
+- **Expected result**:
+    - A long list opens as a few rows, and the player chooses which games are in it.
+- 遷移: QA04 着手 2027-01-01 -- work started
