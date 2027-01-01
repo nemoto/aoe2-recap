@@ -76,7 +76,8 @@ function render() {
   document.title = T('index_title');
   const th = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}>${key ? esc(T(key)) : ''}</th>`;
   const head = `<tr>${th('i_year')}${th('i_month')}${th('i_day')}${th('i_started')}${th('i_map')}${th('i_time', 'n')}${th('i_result')}${th('i_players')}${th()}</tr>`;
-  const grp = c => !c ? '<td></td>' : `<td class="grp" data-key="${esc(c.key)}">${c.open ? '▼' : '▶'} ${esc(c.label)}${c.open ? `<div class="dim">${esc(textCount(c.count))}</div>` : ''}</td>`;
+  // U+FE0E keeps the right triangle a plain character where it would be drawn as an emoji
+  const grp = c => !c ? '<td></td>' : `<td class="grp" data-key="${esc(c.key)}">${c.open ? '▼' : '▶\uFE0E'} ${esc(c.label)}${c.open ? `<div class="dim">${esc(textCount(c.count))}</div>` : ''}</td>`;
   document.getElementById('games').innerHTML = head + listRows(GAMES, HIDDEN, SHOW_HIDDEN, OPEN).map(r => {
     const cells = r.cells.map(grp).join(''), g = r.game;
     if (!g) {

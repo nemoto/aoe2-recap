@@ -87,7 +87,7 @@ def test_list_opens_only_the_newest_day_at_first(page):
     assert rows[1:] == [
         '▼ 2027 2 games (1 won, 1 lost)|▼ 01 2 games (1 won, 1 lost)|▼ 01 2 games (1 won, 1 lost)|12:14|Coastal|10:00|Won|nemo (Huns) 1 / 2 · 3 / 4|Hide',
         '|||10:00|Baltic|10:00|Lost|nemo (Huns) 1 / 2 · 3 / 4|Hide',
-        '▶ 2026|3 games (1 won, 1 lost, 1 no result)',
+        '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)',
     ]
 
 
@@ -96,9 +96,9 @@ def test_closed_rows_show_the_date_down_to_their_level_and_the_count(page):
     rows = page("toggleGroup('2026'), toggleGroup('2026-12'), ROWS()")
 
     assert rows[3:] == [
-        '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▼ 12 2 games (1 won, 1 no result)|▶ 31|1 game (1 no result)',
-        '||▶ 30|1 game (1 won)',
-        '|▶ 11|1 game (1 lost)',
+        '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▼ 12 2 games (1 won, 1 no result)|▶\ufe0e 31|1 game (1 no result)',
+        '||▶\ufe0e 30|1 game (1 won)',
+        '|▶\ufe0e 11|1 game (1 lost)',
     ]
 
 
@@ -106,22 +106,23 @@ def test_a_click_on_an_open_group_closes_it(page):
     """QA04 AC-1-3: the newest month closed: its row shows year and month, and the days under it are gone."""
     rows = page("toggleGroup('2027-01'), ROWS()")
 
-    assert rows[1:] == ['▼ 2027 2 games (1 won, 1 lost)|▶ 01|2 games (1 won, 1 lost)', '▶ 2026|3 games (1 won, 1 lost, 1 no result)']
+    assert rows[1:] == ['▼ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)', '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)']
 
 
 def test_the_mark_of_a_group_points_down_when_open_and_right_when_closed(page):
     """QF05: the mark is in front of the label and changes its direction, not only its fill."""
     table = page('TABLE()')
 
-    assert '<td class="grp" data-key="2027">▼ 2027<div' in table and '<td class="grp" data-key="2026">▶ 2026</td>' in table
+    assert '<td class="grp" data-key="2027">▼ 2027<div' in table and '<td class="grp" data-key="2026">▶\ufe0e 2026</td>' in table
     assert '▲' not in table and '△' not in table
+    assert '▶\ufe0e' in table and table.count('▶') == table.count('▶\ufe0e')  # never the emoji form
 
 
 def test_closing_a_group_closes_the_groups_inside_it(page):
     """QA04 AC-1-3: a year closed and opened again shows its months closed."""
     rows = page("toggleGroup('2027'), toggleGroup('2027'), ROWS()")
 
-    assert rows[1] == '▼ 2027 2 games (1 won, 1 lost)|▶ 01|2 games (1 won, 1 lost)'
+    assert rows[1] == '▼ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)'
 
 
 def test_open_groups_are_kept_for_the_tab_only(page):
@@ -136,8 +137,8 @@ def test_coming_back_in_the_same_tab_finds_the_groups_as_they_were(page):
     """QA04 AC-1-5: a page loaded with the groups kept for the tab opens those, not the newest day."""
     rows = page('ROWS()', session={'aoe2-recap-open': json.dumps({'newest': NEWEST, 'open': ['2026', '2026-11']})})
 
-    assert rows[1:] == ['▶ 2027|2 games (1 won, 1 lost)', '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▶ 12|2 games (1 won, 1 no result)',
-                        '|▼ 11 1 game (1 lost)|▶ 02|1 game (1 lost)']
+    assert rows[1:] == ['▶\ufe0e 2027|2 games (1 won, 1 lost)', '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▶\ufe0e 12|2 games (1 won, 1 no result)',
+                        '|▼ 11 1 game (1 lost)|▶\ufe0e 02|1 game (1 lost)']
 
 
 @pytest.mark.parametrize('kept', [json.dumps({'newest': 'older.html', 'open': ['2026']}), 'not json', '[]', json.dumps({'newest': NEWEST})])
@@ -145,14 +146,14 @@ def test_groups_kept_for_another_list_or_broken_are_not_used(page, kept):
     """QA04 AC-1-5: when the newest game has changed, or the kept value is broken, the newest day is open."""
     rows = page('ROWS()', session={'aoe2-recap-open': kept})
 
-    assert rows[1].startswith('▼ 2027 2 games (1 won, 1 lost)|▼ 01') and rows[3] == '▶ 2026|3 games (1 won, 1 lost, 1 no result)'
+    assert rows[1].startswith('▼ 2027 2 games (1 won, 1 lost)|▼ 01') and rows[3] == '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)'
 
 
 def test_changing_the_language_keeps_the_open_groups(page):
     """QA04 AC-1-5: the list is drawn again in the other language with the same groups open."""
     rows = page("toggleGroup('2027-01-01'), LANG = 'ja', render(), ROWS()", lang='en')
 
-    assert rows[1:] == ['▼ 2027 2戦 (1勝1敗)|▼ 01 2戦 (1勝1敗)|▶ 01|2戦 (1勝1敗)', '▶ 2026|3戦 (1勝1敗1不明)']
+    assert rows[1:] == ['▼ 2027 2戦 (1勝1敗)|▼ 01 2戦 (1勝1敗)|▶\ufe0e 01|2戦 (1勝1敗)', '▶\ufe0e 2026|3戦 (1勝1敗1不明)']
 
 
 def test_a_game_row_links_to_its_report(page):
@@ -168,7 +169,7 @@ def test_a_hidden_game_leaves_the_list_and_the_counts(page):
 
     assert rows[1:3] == [
         '▼ 2027 1 game (1 won)|▼ 01 1 game (1 won)|▼ 01 1 game (1 won)|12:14|Coastal|10:00|Won|nemo (Huns) 1 / 2 · 3 / 4|Hide',
-        '▶ 2026|3 games (1 won, 1 lost, 1 no result)',
+        '▶\ufe0e 2026|3 games (1 won, 1 lost, 1 no result)',
     ]
 
 
@@ -179,8 +180,8 @@ def test_a_group_with_only_hidden_games_is_not_shown(page):
     assert rows[1:] == [
         '▼ 2026 3 games (1 won, 1 lost, 1 no result)|▼ 12 2 games (1 won, 1 no result)|▼ 31 1 game (1 no result)'
         '|23:15|Coastal|10:00|No result recorded|nemo (Huns) 1 / 2 · 3 / 4|Hide',
-        '||▶ 30|1 game (1 won)',
-        '|▶ 11|1 game (1 lost)',
+        '||▶\ufe0e 30|1 game (1 won)',
+        '|▶\ufe0e 11|1 game (1 lost)',
     ]
 
 
