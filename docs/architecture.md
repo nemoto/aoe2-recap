@@ -104,7 +104,7 @@ sequenceDiagram
     cli->>cli: pair each game with its replay file (same map, start time)
     cli->>cli: copy both to logs/, move the original to logs/raw/
     cli->>analyze: build the report data
-    analyze->>reader: map, players, resignations from the replay file
+    analyze->>reader: map, players, defeats from the replay file
     analyze->>names: names for every language file
     cli->>cli: write reports/<game>.html, <game>.json, index.html
     cli->>Player: open reports/index.html in the browser
@@ -114,7 +114,7 @@ sequenceDiagram
 
 ### Data
 
-- The log is the only source for positions, hit points, targets and removal times. The replay file supplies terrain, forests, resources, player names, civilizations, and resignations.
+- The log is the only source for positions, hit points, targets and removal times. The replay file supplies terrain, forests, resources, player names, civilizations, and defeats. A defeat is a resignation (an action in the replay file) or a conquest. A conquest shows as a chat line in the replay file that starts with the player mark, and it counts when the log agrees: the player records show the player alive before the line and never after it. The alive flag of the log going from 1 to 0 is a defeat by itself, but the last player's defeat ends the game and never reaches the log.
 - The report data carries no display text. Names are keys (English names, or `#<number>` for objects the name table does not know), and a `names` table maps them to each language. Events are a kind plus arguments. The page turns them into text with the chosen language file.
 - A page embeds every language table, so switching language needs no rebuild.
 
