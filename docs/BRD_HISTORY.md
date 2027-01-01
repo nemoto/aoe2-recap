@@ -49,6 +49,8 @@
     - The mark is in front of the label: `▶` for a closed group, `▽` for an open group with a closed group inside it, `▼` for an open group with everything inside it open. This replaces the marks named in the requirements of QA04 (AC-1-3).
     - An open year or month has a small button: "Open all inside" opens every group inside it, and "Close inside" closes them and leaves the group open.
     - Two buttons at the top of the page open and close every group of the list.
+    - A click on a closed year or month opens it down to its newest day: a year opens with its newest month and that month's newest day open, a month with its newest day open. The other groups inside stay closed.
+    - The columns have fixed widths, so that opening and closing a group does not move them.
     - What these buttons open and close is kept for the tab like a click on a label (QA04 AC-1-5).
 - **Expected result**:
     - Whether a group is open shows at a glance, and a whole year or the whole list opens with one click.

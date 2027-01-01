@@ -3,7 +3,7 @@
 <style>
   body { margin:0; background:#14161a; color:#e6e8eb; font:14px/1.5 -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
   header { padding:14px 20px; border-bottom:1px solid #2e333c; } h1 { font-size:18px; margin:0; }
-  main { padding:16px 20px; } table { border-collapse:collapse; width:100%; }
+  main { padding:16px 20px; } table { border-collapse:collapse; width:100%; table-layout:fixed; }
   th { text-align:left; color:#9aa3ae; font-weight:600; font-size:12px; padding:6px 10px; border-bottom:1px solid #2e333c; }
   td { padding:8px 10px; border-bottom:1px solid #23272e; vertical-align:top; }
   tr.game { cursor:pointer; } tr.game:hover { background:#1d2026; }
@@ -11,7 +11,9 @@
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } .out { text-decoration:line-through; color:#9aa3ae; }
   select, button { background:#2a2f38; color:#e6e8eb; border:1px solid #2e333c; border-radius:6px; padding:4px 10px; font:inherit; }
   button { padding:1px 8px; font-size:12px; cursor:pointer; } button.in { margin-top:3px; padding:0 6px; font-size:11px; color:#9aa3ae; } .tools { float:right; } .tools label { margin-left:18px; }
-  td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { width:1%; padding-right:22px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
+  td.grp, td.cnt { cursor:pointer; white-space:nowrap; } td.grp { padding-right:14px; } td.grp .dim { white-space:normal; }
+  /* Fixed widths: opening and closing a group must not move the columns. The players take what is left */
+  th { box-sizing:border-box; } th.g { width:144px; } th.w1 { width:72px; } th.w2 { width:150px; } th.w3 { width:140px; } td.grp:hover, td.cnt:hover { background:#1d2026; }
   tr.hid td:not(.grp) { opacity:.45; }
 </style></head><body>
 <header><span class="tools dim"><button id="open-all" data-i18n="i_open_all"></button> <button id="close-all" data-i18n="i_close_all"></button><label><input type="checkbox" id="show-hidden" autocomplete="off"> <span data-i18n="i_show_hidden"></span> <span id="hidden-count"></span></label>
@@ -80,7 +82,7 @@ let HIDDEN = readHidden(), SHOW_HIDDEN = false, OPEN = readOpen(GAMES, HIDDEN);
 function render() {
   document.title = T('index_title');
   const th = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}>${key ? esc(T(key)) : ''}</th>`;
-  const head = `<tr>${th('i_year')}${th('i_month')}${th('i_day')}${th('i_started')}${th('i_map')}${th('i_time', 'n')}${th('i_result')}${th('i_players')}${th()}</tr>`;
+  const head = `<tr>${th('i_year', 'g')}${th('i_month', 'g')}${th('i_day', 'g')}${th('i_started', 'w1')}${th('i_map', 'w2')}${th('i_time', 'n w1')}${th('i_result', 'w3')}${th('i_players')}${th('', 'w1')}</tr>`;
   // The mark of a group: closed, open with a closed group inside, open with all inside open.
   // U+FE0E keeps the right triangle a plain character where it would be drawn as an emoji
   const mark = c => !c.open ? '▶\uFE0E' : c.full ? '▼' : '▽';
@@ -107,9 +109,14 @@ function keepOpen() {
   try { sessionStorage.setItem(OPEN_KEY, JSON.stringify({ newest: GAMES.length ? GAMES[0].page : null, open: [...OPEN] })); } catch (e) {}
   render();
 }
-// Open a closed group, or close an open one together with the groups inside it
+// Close an open group together with the groups inside it, or open a closed one down to its newest day:
+// the newest game of the group that is shown is what the click is most often after
 function toggleGroup(key) {
-  if (OPEN.has(key)) { OPEN.delete(key); closeInside(key); } else { OPEN.add(key); keepOpen(); }
+  if (OPEN.has(key)) { OPEN.delete(key); closeInside(key); return; }
+  const newest = GAMES.find(g => (SHOW_HIDDEN || !HIDDEN.has(g.page)) && groupKeys(g).includes(key));
+  const keys = newest ? groupKeys(newest) : [];
+  for (const k of [key, ...keys.slice(keys.indexOf(key) + 1)]) OPEN.add(k);
+  keepOpen();
 }
 // Open a group and every group inside it
 function openInside(key) {

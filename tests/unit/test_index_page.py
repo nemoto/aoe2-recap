@@ -93,7 +93,7 @@ def test_list_opens_only_the_newest_day_at_first(page):
 
 def test_closed_rows_show_the_date_down_to_their_level_and_the_count(page):
     """QA04 AC-1-3, AC-1-4: a closed month shows year and month, a closed day year, month and day, the count at the end."""
-    rows = page("toggleGroup('2026'), toggleGroup('2026-12'), ROWS()")
+    rows = page("toggleGroup('2026'), toggleGroup('2026-12-31'), ROWS()")
 
     assert rows[3:] == [
         '▽ 2026 3 games (1 won, 1 lost, 1 no result)|▽ 12 2 games (1 won, 1 no result)|▶\ufe0e 31|1 game (1 no result)',
@@ -119,10 +119,39 @@ def test_the_mark_of_a_group_points_down_when_open_and_right_when_closed(page):
 
 
 def test_closing_a_group_closes_the_groups_inside_it(page):
-    """QA04 AC-1-3: a year closed and opened again shows its months closed."""
-    rows = page("toggleGroup('2027'), toggleGroup('2027'), ROWS()")
+    """QA04 AC-1-3: what was opened inside a year is closed with it: opened again, only its newest day is open."""
+    rows = page("toggleGroup('2026'), toggleGroup('2026-12-30'), toggleGroup('2026'), toggleGroup('2026'), ROWS()")
 
-    assert rows[1] == '▽ 2027 2 games (1 won, 1 lost)|▶\ufe0e 01|2 games (1 won, 1 lost)'
+    assert [r.split('|')[:3] for r in rows[3:]] == [
+        ['▽ 2026 3 games (1 won, 1 lost, 1 no result)', '▽ 12 2 games (1 won, 1 no result)', '▼ 31 1 game (1 no result)'],
+        ['', '', '▶\ufe0e 30'], ['', '▶\ufe0e 11', '1 game (1 lost)']]
+
+
+def test_opening_a_year_opens_its_newest_month_and_day(page):
+    """QF05: a closed year opens down to its newest day; its other months and days stay closed."""
+    rows = page("toggleGroup('2026'), ROWS()")
+
+    assert rows[3:] == [
+        '▽ 2026 3 games (1 won, 1 lost, 1 no result)|▽ 12 2 games (1 won, 1 no result)|▼ 31 1 game (1 no result)'
+        '|23:15|Coastal|10:00|No result recorded|nemo (Huns) 1 / 2 · 3 / 4|Hide',
+        '||▶\ufe0e 30|1 game (1 won)',
+        '|▶\ufe0e 11|1 game (1 lost)',
+    ]
+
+
+def test_opening_a_month_opens_its_newest_day(page):
+    """QF05: a closed month opens with its newest day open."""
+    rows = page("toggleGroup('2027-01'), toggleGroup('2027-01'), ROWS()")
+
+    assert rows[1].startswith('▼ 2027 2 games (1 won, 1 lost)|▼ 01 2 games (1 won, 1 lost)|▼ 01 2 games (1 won, 1 lost)|12:14|')
+
+
+def test_opening_a_group_goes_to_the_newest_game_that_is_shown(page):
+    """QF05: a hidden game does not decide which day opens, unless hidden games are shown."""
+    rows, with_hidden = page(f"hideGame('{EVE}', true), [(toggleGroup('2026'), ROWS()), (toggleGroup('2026'), showHidden(true), toggleGroup('2026'), ROWS())]")
+
+    assert rows[3].split('|')[2] == '▼ 30 1 game (1 won)'
+    assert [r.split('|')[2] for r in with_hidden[3:5]] == ['▼ 31 1 game (1 no result)', '▶\ufe0e 30']
 
 
 def test_open_groups_are_kept_for_the_tab_only(page):
@@ -130,7 +159,7 @@ def test_open_groups_are_kept_for_the_tab_only(page):
     kept, session = page("toggleGroup('2026'), toggleGroup('2027'), [localStorage.data, sessionStorage.data]")
 
     assert kept == {}
-    assert json.loads(session['aoe2-recap-open']) == {'newest': NEWEST, 'open': ['2026']}
+    assert json.loads(session['aoe2-recap-open']) == {'newest': NEWEST, 'open': ['2026', '2026-12', '2026-12-31']}
 
 
 def test_coming_back_in_the_same_tab_finds_the_groups_as_they_were(page):
@@ -264,7 +293,7 @@ def test_a_game_without_a_date_is_listed_under_a_group_of_its_own(page):
 
 def test_an_open_group_with_a_closed_group_inside_has_a_hollow_mark(page):
     """QF05: hollow while something inside is closed, filled when all inside is open; an open day is always filled."""
-    rows = page("toggleGroup('2026'), toggleGroup('2026-11'), toggleGroup('2026-11-02'), ROWS()")
+    rows = page("toggleGroup('2026'), toggleGroup('2026-12'), toggleGroup('2026-11'), ROWS()")
 
     assert rows[3].startswith('▽ 2026 3 games (1 won, 1 lost, 1 no result)|▶\ufe0e 12|')
     assert rows[4].startswith('|▼ 11 1 game (1 lost)|▼ 02 1 game (1 lost)|09:00|')
