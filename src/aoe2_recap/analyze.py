@@ -8,6 +8,7 @@ name table does not know) and `names` maps them to each language of the language
 """
 
 import json
+import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from importlib import resources
@@ -157,6 +158,57 @@ def _clusters(hostile):
     out = [dict(a=c['a'], d=c['d'], t0=c['t0'], t1=c['t1'], x=round(c['x'], 1), y=round(c['y'], 1), n=c['n'],
                 ids=c['ids'], by=dict(c['by'])) for c in done if c['n'] >= BATTLE_MIN]
     return sorted(out, key=lambda c: c['t0'])
+
+
+PLAYER_MARK = re.compile(r'<player_id,(\d+),')
+
+
+def _defeats(body, plog, known):
+    """The time each defeated player left the game: {player: t}. Only players in known are returned.
+
+    A defeat shows in three places, and the earliest time of a player is kept:
+    - a RESIGN action in the replay file (a resignation);
+    - a chat line in the replay file that starts with the player mark. The game announces a conquered player and
+      a resignation this way. Other lines that name a player (age-ups, attack warnings) have something before the mark.
+      The words after the mark depend on the game's language and are not read;
+    - the alive flag of the player records in the log going from 1 to 0. The defeat of the last player ends the game
+      and never reaches the log, so the log alone is not enough.
+
+    body is what reader.read_body yields, plog the player records of read_log.
+    """
+    found = {}
+
+    def note(p, t):
+        if p in known and t < found.get(p, t + 1):
+            found[p] = t
+
+    for t, kind, payload in body:
+        if kind == 'action' and payload[0].name == 'RESIGN':
+            note(payload[1].get('player_id'), t)
+        elif kind == 'chat':
+            m = PLAYER_MARK.match(payload)
+            if m:
+                note(int(m[1]), t)
+    for p, rows in plog.items():
+        was_alive = False
+        for t, v in rows:
+            if v.get('alive'):
+                was_alive = True
+            elif was_alive:
+                note(p, t)
+                break
+    return found
+
+
+def _result(players, defeated):
+    """The result for the human player: 'loss', 'win' (every player of another team is defeated) or 'none'."""
+    humans = [p for p in players if not p['ai']]
+    if not humans:
+        return 'none'
+    if humans[0]['n'] in defeated:
+        return 'loss'
+    foes = [p for p in players if p['team'] != humans[0]['team']]
+    return 'win' if foes and all(p['n'] in defeated for p in foes) else 'none'
 
 
 def read_log(path):
@@ -408,11 +460,7 @@ def analyze(log_path, record_path):
     for p, by_min in per_min['hostile'].items():
         for m, n in by_min.items():
             series['hostile'][str(p)][min(minutes - 1, m)] = n
-    # Defeats (resignations) come from the actions in the replay file: the last player's defeat never reaches the XS log
-    resigned = {}
-    for t, kind, payload in read_body(record_path):
-        if kind == 'action' and payload[0].name == 'RESIGN' and payload[1].get('player_id') in known:
-            resigned.setdefault(payload[1]['player_id'], t)
+    resigned = _defeats(read_body(record_path), plog, known)
     for p, t in resigned.items():
         events.append([min(t, duration), 'resign', p])
     events.sort(key=lambda e: e[0])
@@ -430,14 +478,7 @@ def analyze(log_path, record_path):
         p['alive'] = p['n'] not in resigned
         p['kills'], p['razings'] = v.get('kills', 0), v.get('razings', 0)
         p['lost'], p['razed'] = v.get('killed', 0), v.get('razed', 0)
-    humans = [p for p in players if not p['ai']]
-    foes = [p for p in players if humans and p['team'] != humans[0]['team']]
-    if humans and not humans[0]['alive']:
-        result = 'loss'
-    elif humans and foes and not any(p['alive'] for p in foes):
-        result = 'win'
-    else:
-        result = 'none'
+    result = _result(players, resigned)
 
     return dict(
         file=Path(log_path).name, record=Path(record_path).name, started=started, result=result, duration=duration, error=None, dim=dim,
